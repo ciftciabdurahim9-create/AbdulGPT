@@ -5,39 +5,45 @@ const path = require("path");
 const net = require("net");
 
 const app = express();
+
 function istemciIp(req) {
   const forwarded = req.headers["x-forwarded-for"];
 
   if (typeof forwarded === "string") {
     const ip = forwarded.split(",")[0].trim();
-
-    if (net.isIP(ip)) {
-      return ip;
-    }
+    if (net.isIP(ip)) return ip;
   }
 
   return req.socket?.remoteAddress || "Bilinmiyor";
 }
-const adminPanel = require("./admin");
 
+const adminPanel = require("./admin");
 const PORT = process.env.PORT || 3000;
 
-const API_KEY = process.env.GEMINI_API_KEY;
+const API_KEY = process.env.GEMINI_API_KEY || "";
 const TAVILY_API_KEY = process.env.TAVILY_API_KEY || "";
 
 const MODEL = process.env.MODEL || "gemini-flash-latest";
 const MODEL_GUCLU = process.env.MODEL_GUCLU || "gemini-pro-latest";
 
+const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
+const GROQ_MODEL = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+
 const CF_HESAP = process.env.CLOUDFLARE_ACCOUNT_ID || "";
 const CF_TOKEN = process.env.CLOUDFLARE_API_TOKEN || "";
+const CF_CHAT_MODEL =
+  process.env.CF_CHAT_MODEL || "@cf/meta/llama-3.1-8b-instruct";
 
-const CF_MODEL = process.env.CF_GORSEL_MODEL || "@cf/black-forest-labs/flux-1-schnell";
-const CF_DUZEN_MODEL = process.env.CF_DUZEN_MODEL || "black-forest-labs/flux-1-kontext-pro";
+const CF_MODEL =
+  process.env.CF_GORSEL_MODEL || "@cf/black-forest-labs/flux-1-schnell";
+
+const CF_DUZEN_MODEL =
+  process.env.CF_DUZEN_MODEL || "black-forest-labs/flux-1-kontext-pro";
 
 const GORSEL_GUNLUK = Number(process.env.GORSEL_GUNLUK) || 200;
 
 // =====================================================
-// E-POSTA AYARLARI - RESEND API
+// E-POSTA AYARLARI - RESEND
 // =====================================================
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
@@ -226,6 +232,11 @@ app.get("/api/durum", (req, res) => {
     googleSearch: false,
     tavilySearch: !!TAVILY_API_KEY,
     gorsel: !!CF_HESAP && !!CF_TOKEN,
+    yapayZekaSaglayicilari: {
+      gemini: !!API_KEY,
+      groq: !!GROQ_API_KEY,
+      cloudflare: !!CF_HESAP && !!CF_TOKEN
+    },
     eposta: !!RESEND_API_KEY,
     tarih: turkiyeZamani(),
     saatDilimi: "Europe/Istanbul",
@@ -238,7 +249,7 @@ app.get("/api/durum", (req, res) => {
 // =====================================================
 
 app.post("/api/giris", (req, res) => {
-  const k = "g" + istemciIp(req)
+  const k = "g" + istemciIp(req);
 
   if (!limitKontrol(k, 10)) {
     return res.status(429).json({
@@ -264,17 +275,124 @@ const url = m =>
   `https://generativelanguage.googleapis.com/v1beta/models/${m}:streamGenerateContent?alt=sse`;
 
 // =====================================================
+// YEDEK MODEL ADAPTÖRÜ
+// =====================================================
+
+async function yedekModelCagir(provider, geminiBody, signal) {
+  let endpoint;
+  let apiKey;
+  let model;
+
+  if (provider === "groq") {
+    endpoint = "https://api.groq.com/openai/v1/chat/completions";
+    apiKey = GROQ_API_KEY;
+    model = GROQ_MODEL;
+  } else if (provider === "cloudflare") {
+    if (!CF_HESAP || !CF_TOKEN) {
+      throw new Error("Cloudflare metin modeli ayarları eksik.");
+    }
+
+    endpoint =
+      `https://api.cloudflare.com/client/v4/accounts/${CF_HESAP}/ai/v1/chat/completions`;
+
+    apiKey = CF_TOKEN;
+    model = CF_CHAT_MODEL;
+  } else {
+    throw new Error("Bilinmeyen yapay zekâ sağlayıcısı.");
+  }
+
+  if (!apiKey) {
+    throw new Error(`${provider} API anahtarı tanımlanmamış.`);
+  }
+
+  const systemText = (geminiBody.systemInstruction?.parts || [])
+    .map(p => p.text || "")
+    .join("\n");
+
+  const chatMessages = [];
+
+  if (systemText) {
+    chatMessages.push({
+      role: "system",
+      content: systemText
+    });
+  }
+
+  for (const item of geminiBody.contents || []) {
+    const role = item.role === "model" ? "assistant" : "user";
+    const parts = item.parts || [];
+
+    if (parts.some(p => p.inlineData)) {
+      throw new Error(
+        "Yedek metin sağlayıcısı görsel içeren mesajı desteklemiyor."
+      );
+    }
+
+    const content = parts
+      .map(p => p.text || "")
+      .join("\n")
+      .trim();
+
+    if (content) {
+      chatMessages.push({ role, content });
+    }
+  }
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+    signal,
+    headers: {
+      "Authorization": `Bearer ${apiKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model,
+      messages: chatMessages,
+      stream: false,
+      max_tokens: 4000
+    })
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    const detail =
+      data.error?.message ||
+      data.errors?.[0]?.message ||
+      `HTTP ${response.status}`;
+
+    throw new Error(`${provider}: ${detail}`);
+  }
+
+  let answer = data.choices?.[0]?.message?.content;
+
+  if (Array.isArray(answer)) {
+    answer = answer.map(x => x.text || "").join("");
+  }
+
+  if (typeof answer !== "string" || !answer.trim()) {
+    answer = data.result?.response;
+  }
+
+  if (typeof answer !== "string" || !answer.trim()) {
+    throw new Error(`${provider} boş yanıt döndürdü.`);
+  }
+
+  return answer;
+}
+
+// =====================================================
 // ABDULGPT CHAT + TAVILY
 // =====================================================
 
 app.post("/api/chat", async (req, res) => {
-  if (!API_KEY) {
+  if (!API_KEY && !GROQ_API_KEY && !(CF_HESAP && CF_TOKEN)) {
     return res.status(500).json({
-      hata: "Sunucuda GEMINI_API_KEY tanımlı değil."
+      hata: "Hiçbir yapay zekâ sağlayıcısı yapılandırılmamış."
     });
   }
 
-  const ip = istemciIp(req)
+  const ip = istemciIp(req);
 
   if (!limitKontrol(ip, 10)) {
     return res.status(429).json({
@@ -399,6 +517,7 @@ app.post("/api/chat", async (req, res) => {
     generationConfig: {
       maxOutputTokens: 4000
     }
+    
   };
 
   const sonMesaj = messages[messages.length - 1].content;
@@ -487,7 +606,7 @@ URL: ${kaynak.url || ""}
   });
 
   // =====================================================
-  // GEMINI MODEL İSTEĞİ
+  // GEMINI → GROQ → CLOUDFLARE YEDEK SİSTEMİ
   // =====================================================
 
   try {
@@ -497,39 +616,119 @@ URL: ${kaynak.url || ""}
 
     let r = null;
     let dusuldu = false;
+    let yedekSaglayici = "";
+    let geminiHata = null;
 
-    for (let i = 0; i < modeller.length; i++) {
-      r = await fetch(url(modeller[i]), {
-        method: "POST",
-        signal: ac.signal,
-        headers: {
-          "content-type": "application/json",
-          "x-goog-api-key": API_KEY
-        },
-        body: JSON.stringify(body)
-      });
+    const resimliIstek = messages.some(m => !!m.image);
 
-      if (r.ok) {
-        dusuldu = i > 0;
-        break;
+    // Önce Gemini denenir.
+    if (API_KEY) {
+      for (let i = 0; i < modeller.length; i++) {
+        try {
+          r = await fetch(url(modeller[i]), {
+            method: "POST",
+            signal: ac.signal,
+            headers: {
+              "content-type": "application/json",
+              "x-goog-api-key": API_KEY
+            },
+            body: JSON.stringify(body)
+          });
+
+          if (r.ok) {
+            dusuldu = i > 0;
+            break;
+          }
+
+          const status = r.status;
+          const errorData = await r.json().catch(() => ({}));
+
+          geminiHata =
+            errorData.error?.message ||
+            `Gemini HTTP ${status}`;
+
+          if (
+            i < modeller.length - 1 &&
+            [403, 404, 429, 500, 502, 503, 504].includes(status)
+          ) {
+            continue;
+          }
+
+          break;
+        } catch (err) {
+          if (err.name === "AbortError") throw err;
+
+          geminiHata = err.message || "Gemini bağlantı hatası";
+          r = null;
+          break;
+        }
       }
+    } else {
+      geminiHata = "GEMINI_API_KEY tanımlanmamış.";
+    }
 
-      if (![403, 404, 429, 503].includes(r.status)) {
-        break;
+    // Görsel içeren mesajları metin modellerine aktarma.
+    if ((!r || !r.ok) && !resimliIstek) {
+      for (const provider of ["groq", "cloudflare"]) {
+        try {
+          console.log(
+            `Gemini kullanılamıyor; ${provider} deneniyor.`
+          );
+
+          const answer = await yedekModelCagir(
+            provider,
+            body,
+            ac.signal
+          );
+
+          const sseData =
+            "data: " +
+            JSON.stringify({
+              candidates: [{
+                content: {
+                  parts: [{ text: answer }]
+                }
+              }]
+            }) +
+            "\n\n";
+
+          r = new Response(sseData, {
+            status: 200,
+            headers: {
+              "Content-Type": "text/event-stream"
+            }
+          });
+
+          yedekSaglayici = provider;
+
+          console.log(
+            `Yedek sağlayıcı başarılı: ${provider}`
+          );
+
+          break;
+        } catch (err) {
+          if (err.name === "AbortError") throw err;
+
+          console.error(
+            `${provider} başarısız:`,
+            err.message
+          );
+        }
       }
     }
 
-    if (!r.ok) {
-      const d = await r.json().catch(() => ({}));
-      const detay = (d.error?.message || "").slice(0, 300);
+    if (!r || !r.ok) {
+      const reason = geminiHata
+        ? ` Gemini: ${geminiHata}`
+        : "";
 
-      const msg = r.status === 429
-        ? "Gemini API kotası doldu. " + detay
-        : r.status === 403
-          ? "Gemini API erişimini kontrol et. " + detay
-          : detay || "API hatası (" + r.status + ")";
+      const msg = resimliIstek
+        ? "Görsel içeren mesaj için Gemini kullanılamıyor. Görsel destekli bir sağlayıcı gerekli."
+        : "Yapay zekâ sağlayıcılarının hiçbiri yanıt veremedi." + reason;
 
-      return res.status(502).json({ hata: msg });
+      return res.status(502).json({
+        hata: msg
+      });
     }
 
     res.set({
@@ -541,9 +740,17 @@ URL: ${kaynak.url || ""}
 
     const send = o => {
       if (!res.destroyed) {
-        res.write("data: " + JSON.stringify(o) + "\n\n");
+        res.write(
+          "data: " + JSON.stringify(o) + "\n\n"
+        );
       }
     };
+
+    if (yedekSaglayici) {
+      send({
+        t: `(Bilgi: Gemini kullanılamadığı için ${yedekSaglayici} yedek modeli kullanıldı.)\n\n`
+      });
+    }
 
     if (dusuldu) {
       send({
@@ -585,6 +792,7 @@ URL: ${kaynak.url || ""}
 
       chunks.forEach(chunk => {
         const web = chunk.web;
+
         if (!web || !web.uri) return;
 
         if (!kaynaklar.has(web.uri)) {
@@ -614,6 +822,7 @@ URL: ${kaynak.url || ""}
     try {
       while (true) {
         const { value, done } = await reader.read();
+
         if (done) break;
 
         buf += dec.decode(value, { stream: true });
@@ -629,6 +838,7 @@ URL: ${kaynak.url || ""}
             if (!satir.startsWith("data: ")) continue;
 
             const veri = satir.slice(6).trim();
+
             if (!veri || veri === "[DONE]") continue;
 
             let json;
@@ -640,11 +850,14 @@ URL: ${kaynak.url || ""}
             }
 
             if (json.promptFeedback?.blockReason) {
-              send({ hata: "İstek güvenlik nedeniyle engellendi." });
+              send({
+                hata: "İstek güvenlik nedeniyle engellendi."
+              });
               continue;
             }
 
             const aday = json.candidates?.[0];
+
             if (!aday) continue;
 
             const parcalar = aday.content?.parts || [];
@@ -654,7 +867,9 @@ URL: ${kaynak.url || ""}
               .map(p => p.text)
               .join("");
 
-            if (metin) send({ t: metin });
+            if (metin) {
+              send({ t: metin });
+            }
 
             if (aday.groundingMetadata) {
               groundingIsle(aday.groundingMetadata);
@@ -670,11 +885,13 @@ URL: ${kaynak.url || ""}
           if (!satir.startsWith("data: ")) continue;
 
           const veri = satir.slice(6).trim();
+
           if (!veri || veri === "[DONE]") continue;
 
           try {
             const json = JSON.parse(veri);
             const aday = json.candidates?.[0];
+
             if (!aday) continue;
 
             const parcalar = aday.content?.parts || [];
@@ -684,7 +901,9 @@ URL: ${kaynak.url || ""}
               .map(p => p.text)
               .join("");
 
-            if (metin) send({ t: metin });
+            if (metin) {
+              send({ t: metin });
+            }
 
             if (aday.groundingMetadata) {
               groundingIsle(aday.groundingMetadata);
@@ -709,7 +928,10 @@ URL: ${kaynak.url || ""}
     } catch (err) {
       if (err.name !== "AbortError") {
         console.error("SSE Hatası:", err);
-        send({ hata: "Yanıt oluşturulurken bir hata oluştu." });
+
+        send({
+          hata: "Yanıt oluşturulurken bir hata oluştu."
+        });
       }
 
       if (!res.writableEnded) res.end();
@@ -745,34 +967,33 @@ async function gorselIstemi(istem, signal, resim) {
   }
 
   if (gorselSayac.adet >= GORSEL_GUNLUK) {
-    throw new Error("Günlük görsel oluşturma sınırına ulaşıldı.");
+    throw new Error(
+      "Günlük görsel oluşturma sınırına ulaşıldı."
+    );
   }
 
-  
-const model = resim ? CF_DUZEN_MODEL : CF_MODEL;
+  const model = resim ? CF_DUZEN_MODEL : CF_MODEL;
+  const inputs = { prompt: istem };
 
-const inputs = { prompt: istem };
+  if (resim) inputs.input_image = resim;
 
-if (resim) inputs.input_image = resim;
+  const apiUrl = resim
+    ? `https://api.cloudflare.com/client/v4/accounts/${CF_HESAP}/ai/run`
+    : `https://api.cloudflare.com/client/v4/accounts/${CF_HESAP}/ai/run/${model}`;
 
-const apiUrl = resim
-  ? `https://api.cloudflare.com/client/v4/accounts/${CF_HESAP}/ai/run`
-  : `https://api.cloudflare.com/client/v4/accounts/${CF_HESAP}/ai/run/${model}`;
+  const gonderilecekVeri = resim
+    ? { model, input: inputs }
+    : inputs;
 
-const gonderilecekVeri = resim
-  ? { model, input: inputs }
-  : inputs;
-
-const response = await fetch(apiUrl, {
-  method: "POST",
-  headers: {
-    Authorization: `Bearer ${CF_TOKEN}`,
-    "Content-Type": "application/json"
-  },
-  body: JSON.stringify(gonderilecekVeri),
-  signal
-});
-  
+  const response = await fetch(apiUrl, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${CF_TOKEN}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(gonderilecekVeri),
+    signal
+  });
 
   if (!response.ok) {
     const hata = await response.text();
@@ -782,7 +1003,9 @@ const response = await fetch(apiUrl, {
   const sonuc = await response.json();
 
   if (sonuc.success === false) {
-    throw new Error("Cloudflare görsel oluşturma işlemi başarısız.");
+    throw new Error(
+      "Cloudflare görsel oluşturma işlemi başarısız."
+    );
   }
 
   gorselSayac.adet++;
@@ -796,8 +1019,8 @@ const response = await fetch(apiUrl, {
 app.post("/api/gorsel", async (req, res) => {
   try {
     const body = req.body || {};
-const prompt = body.prompt ?? body.istem;
-const image = body.image ?? body.kaynak;
+    const prompt = body.prompt ?? body.istem;
+    const image = body.image ?? body.kaynak;
 
     if (!prompt || typeof prompt !== "string") {
       return res.status(400).json({
@@ -837,24 +1060,38 @@ const image = body.image ?? body.kaynak;
       resim = eslesme[2];
     }
 
-    const sonuc = await gorselIstemi(prompt.trim(), undefined, resim);
+    const sonuc = await gorselIstemi(
+      prompt.trim(),
+      undefined,
+      resim
+    );
 
-const cikti = sonuc && sonuc.result ? sonuc.result : sonuc;
-const resimVerisi = cikti && (cikti.image || cikti.images?.[0]);
+    const cikti = sonuc && sonuc.result
+      ? sonuc.result
+      : sonuc;
 
-if (typeof resimVerisi !== "string" || !resimVerisi.length) {
-  console.error("Cloudflare görsel yanıtı:", JSON.stringify(sonuc).slice(0, 1200));
+    const resimVerisi =
+      cikti && (cikti.image || cikti.images?.[0]);
 
-  return res.status(502).json({
-    hata: "Görsel servisi geçerli bir görsel döndürmedi."
-  });
-}
+    if (
+      typeof resimVerisi !== "string" ||
+      !resimVerisi.length
+    ) {
+      console.error(
+        "Cloudflare görsel yanıtı:",
+        JSON.stringify(sonuc).slice(0, 1200)
+      );
 
-const gorsel = resimVerisi.startsWith("data:image/")
-  ? resimVerisi
-  : "data:image/png;base64," + resimVerisi;
+      return res.status(502).json({
+        hata: "Görsel servisi geçerli bir görsel döndürmedi."
+      });
+    }
 
-res.json({ gorsel });
+    const gorsel = resimVerisi.startsWith("data:image/")
+      ? resimVerisi
+      : "data:image/png;base64," + resimVerisi;
+
+    res.json({ gorsel });
   } catch (err) {
     console.error("Görsel oluşturma hatası:", err);
 
@@ -876,7 +1113,7 @@ app.post("/api/oneriler", async (req, res) => {
       });
     }
 
-    const ip = istemciIp(req)
+    const ip = istemciIp(req);
 
     if (!limitKontrol("oneri-" + ip, 5)) {
       return res.status(429).json({
@@ -962,18 +1199,20 @@ Gönderim zamanı: ${turkiyeZamani()}
       });
     }
 
-    console.log("Öneri e-postası gönderildi:", sonuc.id);
+    console.log(
+      "Öneri e-postası gönderildi:",
+      sonuc.id
+    );
 
     return res.json({
       ok: true,
       mesaj: "Mesajın başarıyla gönderildi. Teşekkür ederiz!"
     });
-
   } catch (err) {
     console.error("Öneri e-posta hatası:", err);
 
     return res.status(500).json({
-      hata: "Mesaj gönderilemedi. Lütfen daha sonra tekrar dene."
+      hata: "Mesaj gönderilemedi. Lütfen daha sonra dene."
     });
   }
 });
@@ -983,11 +1222,25 @@ Gönderim zamanı: ${turkiyeZamani()}
 // =====================================================
 
 app.listen(PORT, () => {
-  console.log(`AbdulGPT sunucusu ${PORT} portunda çalışıyor.`);
+  console.log(
+    `AbdulGPT sunucusu ${PORT} portunda çalışıyor.`
+  );
+
   console.log("Türkiye saati:", turkiyeZamani());
   console.log("Kurucu: Abdurrahim Çiftçi");
+
+  console.log(
+    "Yapay zekâ sağlayıcıları:",
+    JSON.stringify({
+      gemini: !!API_KEY,
+      groq: !!GROQ_API_KEY,
+      cloudflare: !!CF_HESAP && !!CF_TOKEN
+    })
+  );
+
   console.log(
     "E-posta sistemi:",
     RESEND_API_KEY ? "Resend hazır" : "Yapılandırılmadı"
   );
 });
+                                       
