@@ -18,32 +18,31 @@ function istemciIp(req) {
 }
 
 const adminPanel = require("./admin");
+
 const PORT = process.env.PORT || 3000;
 
-const API_KEY = process.env.GEMINI_API_KEY || "";
+const API_KEY = process.env.GEMINI_API_KEY;
 const TAVILY_API_KEY = process.env.TAVILY_API_KEY || "";
 
 const MODEL = process.env.MODEL || "gemini-flash-latest";
 const MODEL_GUCLU = process.env.MODEL_GUCLU || "gemini-pro-latest";
 
-const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
-const GROQ_MODEL = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
-
 const CF_HESAP = process.env.CLOUDFLARE_ACCOUNT_ID || "";
 const CF_TOKEN = process.env.CLOUDFLARE_API_TOKEN || "";
-const CF_CHAT_MODEL =
-  process.env.CF_CHAT_MODEL || "@cf/meta/llama-3.1-8b-instruct";
 
 const CF_MODEL =
-  process.env.CF_GORSEL_MODEL || "@cf/black-forest-labs/flux-1-schnell";
+  process.env.CF_GORSEL_MODEL ||
+  "@cf/black-forest-labs/flux-1-schnell";
 
 const CF_DUZEN_MODEL =
-  process.env.CF_DUZEN_MODEL || "black-forest-labs/flux-1-kontext-pro";
+  process.env.CF_DUZEN_MODEL ||
+  "black-forest-labs/flux-1-kontext-pro";
 
-const GORSEL_GUNLUK = Number(process.env.GORSEL_GUNLUK) || 200;
+const GORSEL_GUNLUK =
+  Number(process.env.GORSEL_GUNLUK) || 200;
 
 // =====================================================
-// E-POSTA AYARLARI - RESEND
+// E-POSTA AYARLARI - RESEND API
 // =====================================================
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
@@ -79,6 +78,7 @@ function turkiyeTarihi() {
   }).formatToParts(new Date());
 
   const o = Object.fromEntries(p.map(x => [x.type, x.value]));
+
   return `${o.year}-${o.month}-${o.day}`;
 }
 
@@ -141,7 +141,7 @@ Kullanıcı "AbdulGPT'nin sitesi nedir?" diye sorarsa:
 `;
 
 // =====================================================
-// ORTAK TALİMATLAR
+// ORTAK TALİMATLAR VE MODLAR
 // =====================================================
 
 const ORTAK =
@@ -150,11 +150,20 @@ const ORTAK =
   " İnternet kaynaklarını doğru aktar ve kaynakları belirt.";
 
 const MODLAR = {
-  genel: "Sen AbdulGPT adında yardımsever, samimi ve gelişmiş bir Türkçe yapay zeka asistanısın.",
-  kodlama: "Sen uzman bir yazılım geliştiricisin. Türkçe açıkla, kodu markdown kod bloğunda ver.",
-  cevirmen: "Sen profesyonel bir çevirmensin. Türkçe yazıyı İngilizceye, diğer dilleri Türkçeye çevir. Sadece çeviriyi ver.",
-  ozetleyici: "Verilen metni Türkçe, madde madde ve kısa özetle.",
-  ders: "Sen sabırlı bir Türkçe öğretmensin. Soruyu adım adım çöz, nedenini açıkla ve sonucu kontrol et. Formülleri LaTeX ile yaz."
+  genel:
+    "Sen AbdulGPT adında yardımsever, samimi ve gelişmiş bir Türkçe yapay zeka asistanısın.",
+
+  kodlama:
+    "Sen uzman bir yazılım geliştiricisin. Türkçe açıkla, kodu markdown kod bloğunda ver.",
+
+  cevirmen:
+    "Sen profesyonel bir çevirmensin. Türkçe yazıyı İngilizceye, diğer dilleri Türkçeye çevir. Kullanıcı açıklama istemiyorsa sadece çeviriyi ver.",
+
+  ozetleyici:
+    "Verilen metni Türkçe, madde madde ve kısa özetle. Önemli bilgileri kaybetme.",
+
+  ders:
+    "Sen sabırlı bir Türkçe öğretmensin. Öğrencinin seviyesine göre anlat, adım adım yardımcı ol ve gerektiğinde örnek ver."
 };
 
 const LATEXSIZ =
@@ -162,6 +171,37 @@ const LATEXSIZ =
 
 const HATIRLA =
   " Kullanıcı kendisi hakkında kalıcı bir bilgi paylaşırsa cevabının sonuna [HATIRLA: kısa bilgi] ekle.";
+
+const EGITIM_TALIMATI = `
+ABDULGPT EĞİTİM KOÇU
+
+ÖĞRETİM YAKLAŞIMI:
+- Öğrencinin seviyesine uygun anlatım yap.
+- Konuyu basitten zora doğru açıkla.
+- Gerektiğinde günlük hayattan örnekler ver.
+- Öğrencinin anlamadığı noktayı farklı şekilde açıkla.
+- Ezberletmek yerine mantığını öğret.
+
+ÖDEV VE SORU ÇÖZÜMÜ:
+- Öğrenci ödev yardımı istediğinde onu düşünmeye yönlendir.
+- Uygun olduğunda ilk olarak küçük bir ipucu ver.
+- Bir seferde yalnızca bir yönlendirici soru sor.
+- Yanlış cevapta nazikçe düzelt ve nedenini açıkla.
+- Öğrenci açıkça tam çözüm veya örnek istiyorsa çözümü adım adım göster.
+- Fotoğraftaki soruları okuyup anlaşılır şekilde açıkla.
+
+SINAVA HAZIRLIK:
+- Konuyu özetle.
+- Örnek sorular hazırla.
+- Öğrencinin cevaplarını değerlendir.
+- Eksik olduğu konuları tekrar açıkla.
+- Öğrencinin seviyesine göre zorluk derecesini ayarla.
+
+İLETİŞİM:
+Türkçe, sabırlı ve anlaşılır konuş.
+Öğrenciyi küçümseme veya yargılama.
+Gereksiz uzun cevaplardan kaçın.
+`;
 
 const SIFRE = process.env.SIFRE || "";
 
@@ -193,11 +233,70 @@ function limitKontrol(key, max = 10) {
 }
 
 // =====================================================
+// AKILLI MOD ALGILAMA
+// =====================================================
+
+function akilliModBelirle(mesaj, secilenMod = "genel", resimVar = false) {
+  const s = String(mesaj || "").toLocaleLowerCase("tr-TR").trim();
+
+  const izinliModlar = [
+    "genel",
+    "kodlama",
+    "cevirmen",
+    "ozetleyici",
+    "ders"
+  ];
+
+  // Kullanıcının açıkça seçtiği mod önceliklidir.
+  if (izinliModlar.includes(secilenMod) && secilenMod !== "genel") {
+    return secilenMod;
+  }
+
+  // Görselli eğitim soruları.
+  if (
+    resimVar &&
+    /soru|ödev|test|matematik|fizik|kimya|biyoloji|çöz|cevapla/.test(s)
+  ) {
+    return "ders";
+  }
+
+  // Eğitim ve öğrenme.
+  if (
+    /ödev|ders|konu anlat|soru çöz|soruyu çöz|test sorusu|sınav|yazılı|matematik|fizik|kimya|biyoloji|coğrafya|öğret|öğren|nasıl çözülür|konuyu açıkla/.test(s)
+  ) {
+    return "ders";
+  }
+
+  // Kodlama ve yazılım.
+  if (
+    /kod yaz|kodla|programla|javascript|python|html|css|node\.js|hata veriyor|bug var|fonksiyon yaz|api oluştur|yazılım geliştir|terminal komutu/.test(s)
+  ) {
+    return "kodlama";
+  }
+
+  // Çeviri.
+  if (
+    /çevir|çevirisi|ingilizceye|türkçeye|almancaya|fransızcaya|translate|translation/.test(s)
+  ) {
+    return "cevirmen";
+  }
+
+  // Özetleme.
+  if (
+    /özetle|özet çıkar|kısaca özet|ana fikirleri çıkar|maddeler halinde özet|metni kısalt/.test(s)
+  ) {
+    return "ozetleyici";
+  }
+
+  return "genel";
+}
+
+// =====================================================
 // OTOMATİK İNTERNET ARAMASI
 // =====================================================
 
 function internetGerekli(mesaj) {
-  const s = mesaj.toLocaleLowerCase("tr-TR");
+  const s = String(mesaj || "").toLocaleLowerCase("tr-TR");
 
   const kaliplar = [
     /hava durumu|hava nasıl|yağmur yağacak mı/,
@@ -222,7 +321,7 @@ function internetGerekli(mesaj) {
 }
 
 // =====================================================
-// DURUM
+// DURUM API
 // =====================================================
 
 app.get("/api/durum", (req, res) => {
@@ -232,12 +331,9 @@ app.get("/api/durum", (req, res) => {
     googleSearch: false,
     tavilySearch: !!TAVILY_API_KEY,
     gorsel: !!CF_HESAP && !!CF_TOKEN,
-    yapayZekaSaglayicilari: {
-      gemini: !!API_KEY,
-      groq: !!GROQ_API_KEY,
-      cloudflare: !!CF_HESAP && !!CF_TOKEN
-    },
     eposta: !!RESEND_API_KEY,
+    akilliMod: true,
+    egitimKocu: true,
     tarih: turkiyeZamani(),
     saatDilimi: "Europe/Istanbul",
     kurucu: "Abdurrahim Çiftçi"
@@ -245,7 +341,7 @@ app.get("/api/durum", (req, res) => {
 });
 
 // =====================================================
-// GİRİŞ
+// GİRİŞ API
 // =====================================================
 
 app.post("/api/giris", (req, res) => {
@@ -265,130 +361,23 @@ app.post("/api/giris", (req, res) => {
 });
 
 // =====================================================
-// GÖRSEL TANIMLAMA
+// GÖRSEL TANIMLAMA VE GEMINI URL
 // =====================================================
 
 const IMG_RE =
-  /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/=]+)$/;
+  /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
 
 const url = m =>
   `https://generativelanguage.googleapis.com/v1beta/models/${m}:streamGenerateContent?alt=sse`;
 
 // =====================================================
-// YEDEK MODEL ADAPTÖRÜ
-// =====================================================
-
-async function yedekModelCagir(provider, geminiBody, signal) {
-  let endpoint;
-  let apiKey;
-  let model;
-
-  if (provider === "groq") {
-    endpoint = "https://api.groq.com/openai/v1/chat/completions";
-    apiKey = GROQ_API_KEY;
-    model = GROQ_MODEL;
-  } else if (provider === "cloudflare") {
-    if (!CF_HESAP || !CF_TOKEN) {
-      throw new Error("Cloudflare metin modeli ayarları eksik.");
-    }
-
-    endpoint =
-      `https://api.cloudflare.com/client/v4/accounts/${CF_HESAP}/ai/v1/chat/completions`;
-
-    apiKey = CF_TOKEN;
-    model = CF_CHAT_MODEL;
-  } else {
-    throw new Error("Bilinmeyen yapay zekâ sağlayıcısı.");
-  }
-
-  if (!apiKey) {
-    throw new Error(`${provider} API anahtarı tanımlanmamış.`);
-  }
-
-  const systemText = (geminiBody.systemInstruction?.parts || [])
-    .map(p => p.text || "")
-    .join("\n");
-
-  const chatMessages = [];
-
-  if (systemText) {
-    chatMessages.push({
-      role: "system",
-      content: systemText
-    });
-  }
-
-  for (const item of geminiBody.contents || []) {
-    const role = item.role === "model" ? "assistant" : "user";
-    const parts = item.parts || [];
-
-    if (parts.some(p => p.inlineData)) {
-      throw new Error(
-        "Yedek metin sağlayıcısı görsel içeren mesajı desteklemiyor."
-      );
-    }
-
-    const content = parts
-      .map(p => p.text || "")
-      .join("\n")
-      .trim();
-
-    if (content) {
-      chatMessages.push({ role, content });
-    }
-  }
-
-  const response = await fetch(endpoint, {
-    method: "POST",
-    signal,
-    headers: {
-      "Authorization": `Bearer ${apiKey}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      model,
-      messages: chatMessages,
-      stream: false,
-      max_tokens: 4000
-    })
-  });
-
-  const data = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    const detail =
-      data.error?.message ||
-      data.errors?.[0]?.message ||
-      `HTTP ${response.status}`;
-
-    throw new Error(`${provider}: ${detail}`);
-  }
-
-  let answer = data.choices?.[0]?.message?.content;
-
-  if (Array.isArray(answer)) {
-    answer = answer.map(x => x.text || "").join("");
-  }
-
-  if (typeof answer !== "string" || !answer.trim()) {
-    answer = data.result?.response;
-  }
-
-  if (typeof answer !== "string" || !answer.trim()) {
-    throw new Error(`${provider} boş yanıt döndürdü.`);
-  }
-
-  return answer;
-}
-
-// =====================================================
-// ABDULGPT CHAT + TAVILY
+// CHAT API - DEVAMI 2. PARÇADA
 // =====================================================
 
 app.post("/api/chat", async (req, res) => {
-  if (!API_KEY && !GROQ_API_KEY && !(CF_HESAP && CF_TOKEN)) {
+  if (!API_KEY) {
     return res.status(500).json({
-      hata: "Hiçbir yapay zekâ sağlayıcısı yapılandırılmamış."
+      hata: "Sunucuda GEMINI_API_KEY tanımlı değil."
     });
   }
 
@@ -411,6 +400,10 @@ app.post("/api/chat", async (req, res) => {
       hata: "Şifre gerekli veya yanlış."
     });
   }
+
+  // ---------------------------------------------------
+  // MESAJLARI KONTROL ET
+  // ---------------------------------------------------
 
   const gelen = Array.isArray(req.body.messages)
     ? req.body.messages.slice(-20)
@@ -473,40 +466,84 @@ app.post("/api/chat", async (req, res) => {
     });
   }
 
-  const mod = req.body.mod;
+  // ---------------------------------------------------
+  // AKILLI MOD SEÇİMİ
+  // ---------------------------------------------------
+
+  const sonMesaj = messages[messages.length - 1].content;
+  const sonResim = !!messages[messages.length - 1].image;
+
+  const istenenMod =
+    typeof req.body.mod === "string"
+      ? req.body.mod
+      : "genel";
+
+  const mod = akilliModBelirle(
+    sonMesaj,
+    istenenMod,
+    sonResim
+  );
 
   const profil =
     typeof req.body.profil === "string"
-      ? req.body.profil.slice(0, 1200).replace(/\s*\n\s*/g, "; ")
+      ? req.body.profil
+          .slice(0, 1200)
+          .replace(/\s*\n\s*/g, "; ")
       : "";
 
   const guncelZaman = turkiyeZamani();
 
-  const sistem =
+  // ---------------------------------------------------
+  // SİSTEM TALİMATI
+  // ---------------------------------------------------
+
+  let sistem =
     KIMLIK_TALIMATI +
-    "GÜNCEL TARİH VE SAAT: " + guncelZaman + ". " +
-    "Saat dilimi Europe/Istanbul, Türkiye saatidir. " +
-    "Bugünün tarihini ve saatini bu bilgiye göre kabul et. " +
+    "\nGÜNCEL TARİH VE SAAT: " +
+    guncelZaman +
+    ". Saat dilimi Europe/Istanbul, Türkiye saatidir. " +
     "Tarih veya saat sorulursa bu bilgiyi kullan. " +
     "Eski tarihleri bugünün tarihi olarak söyleme. " +
-    "Zamanın ilerlediğini unutma; sabit tarih kullanma. " +
     (MODLAR[mod] || MODLAR.genel) +
     ORTAK +
     (mod === "ders" ? "" : LATEXSIZ) +
-    HATIRLA +
-    (profil ? " Kullanıcı hakkında bildiklerin: " + profil : "");
+    HATIRLA;
+
+  if (profil) {
+    sistem += "\nKullanıcı hakkında bildiklerin: " + profil;
+  }
+
+  // Eğitim koçu sadece eğitim modunda devreye girer.
+  if (mod === "ders") {
+    sistem += "\n" + EGITIM_TALIMATI;
+  }
+
+  // Kullanıcıya göre mod seçimi bilgisini modele açıkla.
+  sistem +=
+    "\nAlgılanan sohbet modu: " +
+    mod +
+    ". Kullanıcının isteğini bu moda uygun yanıtla.";
+
+  // ---------------------------------------------------
+  // GEMINI İSTEK GÖVDESİ
+  // ---------------------------------------------------
 
   const body = {
     systemInstruction: {
       parts: [{ text: sistem }]
     },
+
     contents: messages.map(m => {
       const parts = [
-        { text: m.content.trim() || "Bu resmi anlat." }
+        {
+          text: m.content.trim() || "Bu resmi anlat."
+        }
       ];
 
       if (m.image) {
-        parts.push({ inlineData: m.image });
+        parts.push({
+          inlineData: m.image
+        });
       }
 
       return {
@@ -514,18 +551,19 @@ app.post("/api/chat", async (req, res) => {
         parts
       };
     }),
+
     generationConfig: {
       maxOutputTokens: 4000
     }
-    
   };
 
-  const sonMesaj = messages[messages.length - 1].content;
-  const ara = req.body.ara === true || internetGerekli(sonMesaj);
+  // ---------------------------------------------------
+  // OTOMATİK İNTERNET ARAMASI
+  // ---------------------------------------------------
 
-  // =====================================================
-  // TAVILY İNTERNET ARAMASI
-  // =====================================================
+  const ara =
+    req.body.ara === true ||
+    internetGerekli(sonMesaj);
 
   let tavilySonuclari = [];
 
@@ -599,15 +637,17 @@ URL: ${kaynak.url || ""}
     }
   }
 
+  // ---------------------------------------------------
+  // GEMINI MODEL İSTEĞİ
+  // ---------------------------------------------------
+
   const ac = new AbortController();
 
   res.on("close", () => {
-    if (!res.writableEnded) ac.abort();
+    if (!res.writableEnded) {
+      ac.abort();
+    }
   });
-
-  // =====================================================
-  // GEMINI → GROQ → CLOUDFLARE YEDEK SİSTEMİ
-  // =====================================================
 
   try {
     const modeller = req.body.derin === true
@@ -616,115 +656,39 @@ URL: ${kaynak.url || ""}
 
     let r = null;
     let dusuldu = false;
-    let yedekSaglayici = "";
-    let geminiHata = null;
 
-    const resimliIstek = messages.some(m => !!m.image);
+    for (let i = 0; i < modeller.length; i++) {
+      r = await fetch(url(modeller[i]), {
+        method: "POST",
+        signal: ac.signal,
 
-    // Önce Gemini denenir.
-    if (API_KEY) {
-      for (let i = 0; i < modeller.length; i++) {
-        try {
-          r = await fetch(url(modeller[i]), {
-            method: "POST",
-            signal: ac.signal,
-            headers: {
-              "content-type": "application/json",
-              "x-goog-api-key": API_KEY
-            },
-            body: JSON.stringify(body)
-          });
+        headers: {
+          "content-type": "application/json",
+          "x-goog-api-key": API_KEY
+        },
 
-          if (r.ok) {
-            dusuldu = i > 0;
-            break;
-          }
+        body: JSON.stringify(body)
+      });
 
-          const status = r.status;
-          const errorData = await r.json().catch(() => ({}));
-
-          geminiHata =
-            errorData.error?.message ||
-            `Gemini HTTP ${status}`;
-
-          if (
-            i < modeller.length - 1 &&
-            [403, 404, 429, 500, 502, 503, 504].includes(status)
-          ) {
-            continue;
-          }
-
-          break;
-        } catch (err) {
-          if (err.name === "AbortError") throw err;
-
-          geminiHata = err.message || "Gemini bağlantı hatası";
-          r = null;
-          break;
-        }
+      if (r.ok) {
+        dusuldu = i > 0;
+        break;
       }
-    } else {
-      geminiHata = "GEMINI_API_KEY tanımlanmamış.";
-    }
 
-    // Görsel içeren mesajları metin modellerine aktarma.
-    if ((!r || !r.ok) && !resimliIstek) {
-      for (const provider of ["groq", "cloudflare"]) {
-        try {
-          console.log(
-            `Gemini kullanılamıyor; ${provider} deneniyor.`
-          );
-
-          const answer = await yedekModelCagir(
-            provider,
-            body,
-            ac.signal
-          );
-
-          const sseData =
-            "data: " +
-            JSON.stringify({
-              candidates: [{
-                content: {
-                  parts: [{ text: answer }]
-                }
-              }]
-            }) +
-            "\n\n";
-
-          r = new Response(sseData, {
-            status: 200,
-            headers: {
-              "Content-Type": "text/event-stream"
-            }
-          });
-
-          yedekSaglayici = provider;
-
-          console.log(
-            `Yedek sağlayıcı başarılı: ${provider}`
-          );
-
-          break;
-        } catch (err) {
-          if (err.name === "AbortError") throw err;
-
-          console.error(
-            `${provider} başarısız:`,
-            err.message
-          );
-        }
+      if (![403, 404, 429, 503].includes(r.status)) {
+        break;
       }
     }
 
-    if (!r || !r.ok) {
-      const reason = geminiHata
-        ? ` Gemini: ${geminiHata}`
-        : "";
+    if (!r.ok) {
+      const d = await r.json().catch(() => ({}));
+      const detay = (d.error?.message || "").slice(0, 300);
 
-      const msg = resimliIstek
-        ? "Görsel içeren mesaj için Gemini kullanılamıyor. Görsel destekli bir sağlayıcı gerekli."
-        : "Yapay zekâ sağlayıcılarının hiçbiri yanıt veremedi." + reason;
+      const msg = r.status === 429
+        ? "Gemini API kotası doldu. " + detay
+        : r.status === 403
+          ? "Gemini API erişimini kontrol et. " + detay
+          : detay || "API hatası (" + r.status + ")";
 
       return res.status(502).json({
         hata: msg
@@ -740,17 +704,9 @@ URL: ${kaynak.url || ""}
 
     const send = o => {
       if (!res.destroyed) {
-        res.write(
-          "data: " + JSON.stringify(o) + "\n\n"
-        );
+        res.write("data: " + JSON.stringify(o) + "\n\n");
       }
     };
-
-    if (yedekSaglayici) {
-      send({
-        t: `(Bilgi: Gemini kullanılamadığı için ${yedekSaglayici} yedek modeli kullanıldı.)\n\n`
-      });
-    }
 
     if (dusuldu) {
       send({
@@ -925,6 +881,7 @@ URL: ${kaynak.url || ""}
       });
 
       res.end();
+
     } catch (err) {
       if (err.name !== "AbortError") {
         console.error("SSE Hatası:", err);
@@ -934,8 +891,11 @@ URL: ${kaynak.url || ""}
         });
       }
 
-      if (!res.writableEnded) res.end();
+      if (!res.writableEnded) {
+        res.end();
+      }
     }
+
   } catch (err) {
     console.error("Chat API hatası:", err);
 
@@ -945,14 +905,17 @@ URL: ${kaynak.url || ""}
       });
     }
 
-    if (!res.writableEnded) res.end();
+    if (!res.writableEnded) {
+      res.end();
+    }
   }
 });
 
 // =====================================================
 // GÖRSEL OLUŞTURMA VE DÜZENLEME
+// DEVAMI 3. PARÇADA
 // =====================================================
-
+        
 const gorselSayac = {
   gun: "",
   adet: 0
@@ -967,15 +930,15 @@ async function gorselIstemi(istem, signal, resim) {
   }
 
   if (gorselSayac.adet >= GORSEL_GUNLUK) {
-    throw new Error(
-      "Günlük görsel oluşturma sınırına ulaşıldı."
-    );
+    throw new Error("Günlük görsel oluşturma sınırına ulaşıldı.");
   }
 
   const model = resim ? CF_DUZEN_MODEL : CF_MODEL;
   const inputs = { prompt: istem };
 
-  if (resim) inputs.input_image = resim;
+  if (resim) {
+    inputs.input_image = resim;
+  }
 
   const apiUrl = resim
     ? `https://api.cloudflare.com/client/v4/accounts/${CF_HESAP}/ai/run`
@@ -1003,9 +966,7 @@ async function gorselIstemi(istem, signal, resim) {
   const sonuc = await response.json();
 
   if (sonuc.success === false) {
-    throw new Error(
-      "Cloudflare görsel oluşturma işlemi başarısız."
-    );
+    throw new Error("Cloudflare görsel oluşturma işlemi başarısız.");
   }
 
   gorselSayac.adet++;
@@ -1013,7 +974,7 @@ async function gorselIstemi(istem, signal, resim) {
 }
 
 // =====================================================
-// GÖRSEL API
+// GÖRSEL OLUŞTURMA VE DÜZENLEME API
 // =====================================================
 
 app.post("/api/gorsel", async (req, res) => {
@@ -1070,8 +1031,8 @@ app.post("/api/gorsel", async (req, res) => {
       ? sonuc.result
       : sonuc;
 
-    const resimVerisi =
-      cikti && (cikti.image || cikti.images?.[0]);
+    const resimVerisi = cikti &&
+      (cikti.image || cikti.images?.[0]);
 
     if (
       typeof resimVerisi !== "string" ||
@@ -1091,18 +1052,19 @@ app.post("/api/gorsel", async (req, res) => {
       ? resimVerisi
       : "data:image/png;base64," + resimVerisi;
 
-    res.json({ gorsel });
+    return res.json({ gorsel });
+
   } catch (err) {
     console.error("Görsel oluşturma hatası:", err);
 
-    res.status(500).json({
+    return res.status(500).json({
       hata: err.message || "Görsel oluşturulamadı."
     });
   }
 });
 
 // =====================================================
-// ÖNERİ VE İSTEK E-POSTA API - RESEND
+// ÖNERİ VE İSTEK API
 // =====================================================
 
 app.post("/api/oneriler", async (req, res) => {
@@ -1132,11 +1094,16 @@ app.post("/api/oneriler", async (req, res) => {
     ).trim().slice(0, 200);
 
     const mesaj = String(
-      veri.mesaj || veri.message || veri.icerik || ""
+      veri.mesaj ||
+      veri.message ||
+      veri.icerik ||
+      ""
     ).trim().slice(0, 5000);
 
     const konu = String(
-      veri.konu || veri.subject || "Öneri ve İstek"
+      veri.konu ||
+      veri.subject ||
+      "Öneri ve İstek"
     ).trim().slice(0, 100);
 
     if (!mesaj || mesaj.length < 3) {
@@ -1154,15 +1121,14 @@ app.post("/api/oneriler", async (req, res) => {
       });
     }
 
-    const epostaMetni =
-`ABDULGPT ÖNERİ VE İSTEK BİLDİRİMİ
+    const epostaMetni = `
+ABDULGPT ÖNERİ VE İSTEK BİLDİRİMİ
 
 Gönderen: ${ad}
 E-posta: ${email || "Belirtilmedi"}
 Konu: ${konu}
 
-MESAJ:
-
+Mesaj:
 ${mesaj}
 
 Gönderim zamanı: ${turkiyeZamani()}
@@ -1192,8 +1158,7 @@ Gönderim zamanı: ${turkiyeZamani()}
       console.error("Resend API hatası:", sonuc);
 
       return res.status(502).json({
-        hata:
-          sonuc.message ||
+        hata: sonuc.message ||
           sonuc.name ||
           "E-posta gönderilemedi."
       });
@@ -1208,11 +1173,12 @@ Gönderim zamanı: ${turkiyeZamani()}
       ok: true,
       mesaj: "Mesajın başarıyla gönderildi. Teşekkür ederiz!"
     });
+
   } catch (err) {
     console.error("Öneri e-posta hatası:", err);
 
     return res.status(500).json({
-      hata: "Mesaj gönderilemedi. Lütfen daha sonra dene."
+      hata: "Mesaj gönderilemedi. Lütfen daha sonra tekrar dene."
     });
   }
 });
@@ -1230,17 +1196,7 @@ app.listen(PORT, () => {
   console.log("Kurucu: Abdurrahim Çiftçi");
 
   console.log(
-    "Yapay zekâ sağlayıcıları:",
-    JSON.stringify({
-      gemini: !!API_KEY,
-      groq: !!GROQ_API_KEY,
-      cloudflare: !!CF_HESAP && !!CF_TOKEN
-    })
-  );
-
-  console.log(
     "E-posta sistemi:",
     RESEND_API_KEY ? "Resend hazır" : "Yapılandırılmadı"
   );
 });
-                                       
