@@ -568,6 +568,7 @@ app.post("/api/chat", async (req, res) => {
     const ara =
     req.body.ara === true ||
     internetGerekli(sonMesaj);
+    let tavilySonuclari = [];
   if (ara) {
     let aramaMetni = "";
     let mcpHatasi = null;
