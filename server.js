@@ -565,7 +565,9 @@ app.post("/api/chat", async (req, res) => {
   // OTOMATİK İNTERNET ARAMASI
   // ---------------------------------------------------
 
-  
+    const ara =
+    req.body.ara === true ||
+    internetGerekli(sonMesaj);
   if (ara) {
     let aramaMetni = "";
     let mcpHatasi = null;
