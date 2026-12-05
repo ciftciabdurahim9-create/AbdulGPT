@@ -1,79 +1,90 @@
-
 const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const {
   StreamableHTTPClientTransport
 } = require("@modelcontextprotocol/sdk/client/streamableHttp.js");
 
-async function mcpWebSearch(query) {
-  const baseUrl = String(process.env.MCP_SERVER_URL || "")
-    .trim()
-    .replace(/\/+$/, "");
+const MCP_SERVER_URL = process.env.MCP_SERVER_URL;
+const MCP_TOKEN = process.env.MCP_TOKEN;
 
-  const token = String(process.env.MCP_TOKEN || "").trim();
-
-  if (!baseUrl) {
-    throw new Error("MCP_SERVER_URL eksik.");
+async function abdulgptWebSearch(query) {
+  if (!MCP_SERVER_URL || !MCP_TOKEN) {
+    throw new Error("MCP bağlantı ayarları eksik.");
   }
 
-  if (!token) {
-    throw new Error("MCP_TOKEN eksik.");
+  const temizSorgu = String(query || "").trim().slice(0, 1000);
+
+  if (!temizSorgu) {
+    throw new Error("Arama sorgusu boş olamaz.");
   }
 
-  if (typeof query !== "string" || query.trim().length < 2) {
-    throw new Error("Geçersiz arama sorgusu.");
-  }
+  const controller = new AbortController();
+
+  const timeout = setTimeout(() => {
+    controller.abort();
+  }, 20000);
 
   const client = new Client({
-    name: "abdulgpt-backend",
+    name: "abdulgpt",
     version: "1.0.0"
   });
 
-  const transport = new StreamableHTTPClientTransport(
-    new URL(baseUrl + "/mcp"),
-    {
-      requestInit: {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      }
-    }
-  );
+  let transport;
 
   try {
+    const url = new URL(MCP_SERVER_URL);
+
+    if (url.protocol !== "https:" && url.hostname !== "localhost") {
+      throw new Error("MCP adresi HTTPS kullanmalı.");
+    }
+
+    transport = new StreamableHTTPClientTransport(url, {
+      requestInit: {
+        headers: {
+          Authorization: `Bearer ${MCP_TOKEN}`
+        },
+        signal: controller.signal
+      }
+    });
+
     await client.connect(transport);
 
     const result = await client.callTool({
       name: "abdulgpt_web_search",
       arguments: {
-        query: query.trim().slice(0, 300)
+        query: temizSorgu
       }
     });
 
-    if (result?.isError) {
-      throw new Error("MCP arama işlemi başarısız.");
-    }
-
-    const textContent = result?.content?.find(
-      item => item.type === "text"
-    );
-
-    if (!textContent?.text) {
-      throw new Error("MCP yanıtı boş.");
-    }
-
-    const data = JSON.parse(textContent.text);
+    const text = Array.isArray(result?.content)
+      ? result.content
+          .filter(item => item.type === "text")
+          .map(item => item.text)
+          .join("\n")
+      : "";
 
     return {
-      answer: data.answer || null,
-      results: Array.isArray(data.results)
-        ? data.results.slice(0, 5)
-        : [],
-      warning: data.warning || null
+      ok: !result?.isError,
+      result: String(text).slice(0, 20000)
     };
+  } catch (error) {
+    if (error.name === "AbortError") {
+      throw new Error("MCP isteği zaman aşımına uğradı.");
+    }
 
+    throw new Error("MCP arama hizmetine şu anda ulaşılamıyor.");
   } finally {
-    await client.close().catch(() => {});
+    clearTimeout(timeout);
+
+    try {
+      await client.close();
+    } catch (_) {}
+
+    try {
+      await transport?.close();
+    } catch (_) {}
   }
 }
 
-module.exports = { mcpWebSearch };
+module.exports = {
+  abdulgptWebSearch
+};
