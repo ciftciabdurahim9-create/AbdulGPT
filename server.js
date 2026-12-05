@@ -1186,11 +1186,45 @@ app.post("/api/gorsel", security.imageGuard, async (req, res) => {
   ? prompt.trim()
   : await gorselPromptunuGel(prompt.trim());
 
-const sonuc = await gorselIstemi(
-  sonPrompt,
-  undefined,
-  resim
-);
+let sonuc;
+
+if (resim) {
+  // Görsel düzenleme işlemi değişmeden kalır.
+  sonuc = await gorselIstemi(
+    sonPrompt,
+    undefined,
+    resim
+  );
+} else {
+  try {
+    // Önce ana model denenir.
+    sonuc = await gorselIstemi(
+      sonPrompt,
+      undefined,
+      null
+    );
+
+    const anaCikti = sonuc?.result || sonuc;
+    const anaResim =
+      anaCikti?.image || anaCikti?.images?.[0];
+
+    if (
+      typeof anaResim !== "string" ||
+      !anaResim.length
+    ) {
+      throw new Error("Ana model geçerli görsel döndürmedi.");
+    }
+
+  } catch (anaHata) {
+    console.warn(
+      "Ana model başarısız. Yedek modele geçiliyor:",
+      anaHata.message
+    );
+
+    // Ana model başarısızsa yedek model denenir.
+    sonuc = await gorselYedekIstemi(sonPrompt);
+  }
+}
     const cikti = sonuc && sonuc.result
       ? sonuc.result
       : sonuc;
