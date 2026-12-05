@@ -960,6 +960,63 @@ URL: ${kaynak.url || ""}
 // =====================================================
         
 
+const gorselSayac = {
+  gun: "",
+  adet: 0
+};
+
+async function gorselIstemi(istem, signal, resim) {
+  const bugun = turkiyeTarihi();
+
+  if (gorselSayac.gun !== bugun) {
+    gorselSayac.gun = bugun;
+    gorselSayac.adet = 0;
+  }
+
+  if (gorselSayac.adet >= GORSEL_GUNLUK) {
+    throw new Error("Günlük görsel oluşturma sınırına ulaşıldı.");
+  }
+
+  const model = resim ? CF_DUZEN_MODEL : CF_MODEL;
+  const inputs = { prompt: istem };
+
+  if (resim) {
+    inputs.input_image = resim;
+  }
+
+  const apiUrl = resim
+    ? `https://api.cloudflare.com/client/v4/accounts/${CF_HESAP}/ai/run`
+    : `https://api.cloudflare.com/client/v4/accounts/${CF_HESAP}/ai/run/${model}`;
+
+  const gonderilecekVeri = resim
+    ? { model, input: inputs }
+    : inputs;
+
+  const response = await fetch(apiUrl, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${CF_TOKEN}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(gonderilecekVeri),
+    signal
+  });
+
+  if (!response.ok) {
+    const hata = await response.text();
+    throw new Error(`Görsel API hatası: ${hata}`);
+  }
+
+  const sonuc = await response.json();
+
+  if (sonuc.success === false) {
+    throw new Error("Cloudflare görsel oluşturma işlemi başarısız.");
+  }
+
+  gorselSayac.adet++;
+  return sonuc;
+}
+
 async function gorselPromptunuGel(prompt) {
   if (!API_KEY) return prompt;
 
