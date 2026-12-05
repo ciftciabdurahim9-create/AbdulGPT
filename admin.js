@@ -1,41 +1,43 @@
-
 const express = require("express");
 const crypto = require("crypto");
-const net = require("net");
 
 const router = express.Router();
-function istemciIp(req) {
-  const forwarded = req.headers["x-forwarded-for"];
-
-  if (typeof forwarded === "string") {
-    const ip = forwarded.split(",")[0].trim();
-
-    if (net.isIP(ip)) {
-      return ip;
-    }
-  }
-
-  return req.socket?.remoteAddress || "Bilinmiyor";
-}
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
+
 const logs = [];
 const sessions = new Map();
 const loginAttempts = new Map();
 
 const MAX_LOGS = 1000;
+const MAX_SESSIONS = 5000;
+const MAX_ATTEMPT_KEYS = 10000;
+
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const SESSION_MS = 30 * 60 * 1000;
+const LOGIN_WINDOW_MS = 60 * 1000;
+const LOGIN_MAX = 5;
 
-function hash(value) {
-  return crypto.createHash("sha256").update(String(value)).digest();
+const HASH_SALT = crypto.randomBytes(16);
+
+function clientIp(req) {
+  return req.ip || req.socket?.remoteAddress || "unknown";
 }
 
 function passwordMatches(value) {
-  return crypto.timingSafeEqual(
-    hash(value || ""),
-    hash(ADMIN_PASSWORD)
+  const candidate = crypto.scryptSync(
+    String(value || ""),
+    HASH_SALT,
+    64
   );
+
+  const expected = crypto.scryptSync(
+    ADMIN_PASSWORD,
+    HASH_SALT,
+    64
+  );
+
+  return crypto.timingSafeEqual(candidate, expected);
 }
 
 function cleanOldLogs() {
@@ -53,17 +55,18 @@ function cleanOldLogs() {
 function logMiddleware(req, res, next) {
   const p = req.path || "";
 
-  // Yönetici paneli ve API'si ziyaret kaydına girmez.
   if (
     req.method === "GET" &&
     p !== "/admin.html" &&
     (p === "/" || /\.html$/i.test(p))
   ) {
     logs.push({
-      ip: istemciIp(req),
+      ip: clientIp(req),
       time: Date.now(),
-      page: p,
-      browser: String(req.headers["user-agent"] || "Bilinmiyor").slice(0, 300)
+      page: p.slice(0, 200),
+      browser: String(
+        req.headers["user-agent"] || "Bilinmiyor"
+      ).slice(0, 300)
     });
 
     cleanOldLogs();
@@ -74,57 +77,103 @@ function logMiddleware(req, res, next) {
 
 function auth(req, res, next) {
   const header = req.headers.authorization || "";
+
   const token = header.startsWith("Bearer ")
     ? header.slice(7)
     : "";
 
   const expires = sessions.get(token);
 
-  if (!expires || expires < Date.now()) {
-    sessions.delete(token);
-    return res.status(401).json({ hata: "Oturum sona erdi. Tekrar giriş yap." });
+  if (!token || !expires || expires < Date.now()) {
+    if (token) sessions.delete(token);
+
+    return res.status(401).json({
+      hata: "Oturum sona erdi. Tekrar giriş yap."
+    });
   }
 
   next();
 }
 
 router.post("/login", (req, res) => {
-  if (!ADMIN_PASSWORD) {
+  if (!ADMIN_PASSWORD || ADMIN_PASSWORD.length < 12) {
     return res.status(503).json({
-      hata: "Render ortam değişkenlerinde ADMIN_PASSWORD tanımlanmamış."
+      hata: "ADMIN_PASSWORD tanımlanmalı ve en az 12 karakter olmalı."
     });
   }
 
-  const ip = istemciIp(req);
-  const attempt = loginAttempts.get(ip) || {
-    count: 0,
-    until: Date.now() + 60_000
-  };
+  const ip = clientIp(req);
+  const now = Date.now();
 
-  if (attempt.until < Date.now()) {
-    attempt.count = 0;
-    attempt.until = Date.now() + 60_000;
+  let attempt = loginAttempts.get(ip);
+
+  if (!attempt || attempt.resetAt <= now) {
+    if (!attempt && loginAttempts.size >= MAX_ATTEMPT_KEYS) {
+      for (const [key, value] of loginAttempts) {
+        if (value.resetAt <= now) {
+          loginAttempts.delete(key);
+        }
+
+        if (loginAttempts.size < MAX_ATTEMPT_KEYS) break;
+      }
+
+      if (loginAttempts.size >= MAX_ATTEMPT_KEYS) {
+        loginAttempts.delete(
+          loginAttempts.keys().next().value
+        );
+      }
+    }
+
+    attempt = {
+      count: 0,
+      resetAt: now + LOGIN_WINDOW_MS
+    };
+
+    loginAttempts.set(ip, attempt);
   }
 
-  if (attempt.count >= 5) {
+  if (attempt.count >= LOGIN_MAX) {
+    res.setHeader(
+      "Retry-After",
+      String(Math.ceil((attempt.resetAt - now) / 1000))
+    );
+
     return res.status(429).json({
       hata: "Çok fazla giriş denemesi. Bir dakika bekle."
     });
   }
 
   attempt.count++;
-  loginAttempts.set(ip, attempt);
 
   if (!passwordMatches(req.body?.password)) {
-    return res.status(401).json({ hata: "Şifre yanlış." });
+    return res.status(401).json({
+      hata: "Şifre yanlış."
+    });
   }
 
   loginAttempts.delete(ip);
 
-  const token = crypto.randomBytes(32).toString("hex");
-  sessions.set(token, Date.now() + SESSION_MS);
+  if (sessions.size >= MAX_SESSIONS) {
+    for (const [key, expires] of sessions) {
+      if (expires <= now) {
+        sessions.delete(key);
+      }
 
-  res.json({
+      if (sessions.size < MAX_SESSIONS) break;
+    }
+
+    if (sessions.size >= MAX_SESSIONS) {
+      return res.status(503).json({
+        hata: "Şu anda yeni yönetici oturumu açılamıyor."
+      });
+    }
+  }
+
+  const token = crypto.randomBytes(32).toString("hex");
+
+  sessions.set(token, now + SESSION_MS);
+
+  return res.json({
     ok: true,
     token,
     expiresIn: SESSION_MS
@@ -134,6 +183,8 @@ router.post("/login", (req, res) => {
 router.get("/logs", auth, (req, res) => {
   cleanOldLogs();
 
+  res.setHeader("Cache-Control", "no-store");
+
   res.json({
     logs: [...logs].reverse(),
     count: logs.length
@@ -142,20 +193,25 @@ router.get("/logs", auth, (req, res) => {
 
 router.post("/logout", auth, (req, res) => {
   const token = (req.headers.authorization || "").slice(7);
+
   sessions.delete(token);
+
   res.json({ ok: true });
 });
 
-// Süresi dolan oturumları ve eski giriş denemelerini temizle.
 setInterval(() => {
   const now = Date.now();
 
   for (const [token, expires] of sessions) {
-    if (expires < now) sessions.delete(token);
+    if (expires <= now) {
+      sessions.delete(token);
+    }
   }
 
   for (const [ip, attempt] of loginAttempts) {
-    if (attempt.until < now) loginAttempts.delete(ip);
+    if (attempt.resetAt <= now) {
+      loginAttempts.delete(ip);
+    }
   }
 
   cleanOldLogs();
@@ -165,4 +221,3 @@ module.exports = {
   router,
   logMiddleware
 };
-           
