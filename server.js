@@ -1089,6 +1089,83 @@ async function gorselYedekIstemi(istem, signal) {
 
   return sonuc;
 }
+// =====================================================
+// CLOUDINARY SON YEDEK GÖRSEL ÜRETİCİ
+// =====================================================
+
+async function cloudinaryGorselIstemi(istem, signal) {
+  if (!CLOUDINARY_HAZIR) {
+    throw new Error("Cloudinary ayarları eksik.");
+  }
+
+  const apiUrl =
+    `https://api.cloudinary.com/v2/generate/${CLOUDINARY_CLOUD_NAME}/text_to_image`;
+
+  const auth = Buffer.from(
+    `${CLOUDINARY_API_KEY}:${CLOUDINARY_API_SECRET}`
+  ).toString("base64");
+
+  const response = await fetch(apiUrl, {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${auth}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      prompt: istem,
+      model: {
+        mode: "auto",
+        preference: "economy"
+      },
+      target: {
+        target_type: "temporary"
+      }
+    }),
+    signal
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      `Cloudinary hatası (${response.status}): ${
+        data.error?.message || "Görsel üretilemedi."
+      }`
+    );
+  }
+
+  const asset = data.data?.assets?.[0];
+  const imageUrl =
+    asset?.storage?.secure_url ||
+    asset?.secure_url;
+
+  if (!imageUrl) {
+    throw new Error("Cloudinary görsel adresi döndürmedi.");
+  }
+
+  const imageResponse = await fetch(imageUrl, { signal });
+
+  if (!imageResponse.ok) {
+    throw new Error("Cloudinary görseli indirilemedi.");
+  }
+
+  const contentType =
+    imageResponse.headers.get("content-type") || "";
+
+  if (!contentType.startsWith("image/")) {
+    throw new Error("Cloudinary geçerli bir görsel döndürmedi.");
+  }
+
+  const buffer = Buffer.from(
+    await imageResponse.arrayBuffer()
+  );
+
+  if (!buffer.length || buffer.length > 10 * 1024 * 1024) {
+    throw new Error("Cloudinary görsel boyutu geçersiz.");
+  }
+
+  return buffer.toString("base64");
+}
 async function gorselPromptunuGel(prompt) {
   if (!API_KEY) return prompt;
 
