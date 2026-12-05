@@ -42,7 +42,8 @@ const CF_TOKEN = process.env.CLOUDFLARE_API_TOKEN || "";
 const CF_MODEL =
   process.env.CF_GORSEL_MODEL ||
   "@cf/black-forest-labs/flux-1-schnell";
-
+const CF_YEDEK_MODEL =
+  "@cf/black-forest-labs/flux-2-klein-9b";
 const CF_DUZEN_MODEL =
   process.env.CF_DUZEN_MODEL ||
   "black-forest-labs/flux-1-kontext-pro";
@@ -1016,7 +1017,60 @@ async function gorselIstemi(istem, signal, resim) {
   gorselSayac.adet++;
   return sonuc;
 }
+async function gorselYedekIstemi(istem, signal) {
+  const bugun = turkiyeTarihi();
 
+  if (gorselSayac.gun !== bugun) {
+    gorselSayac.gun = bugun;
+    gorselSayac.adet = 0;
+  }
+
+  if (gorselSayac.adet >= GORSEL_GUNLUK) {
+    throw new Error("Günlük görsel oluşturma sınırına ulaşıldı.");
+  }
+
+  const form = new FormData();
+
+  form.append("prompt", istem);
+  form.append("width", "1024");
+  form.append("height", "1024");
+
+  const apiUrl =
+    `https://api.cloudflare.com/client/v4/accounts/${CF_HESAP}/ai/run/${CF_YEDEK_MODEL}`;
+
+  const response = await fetch(apiUrl, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${CF_TOKEN}`
+    },
+    body: form,
+    signal
+  });
+
+  if (!response.ok) {
+    const hata = await response.text();
+    throw new Error(
+      `Yedek model hatası (${response.status}): ${hata.slice(0, 500)}`
+    );
+  }
+
+  const sonuc = await response.json();
+
+  if (sonuc.success === false) {
+    throw new Error("Yedek görsel modeli başarısız oldu.");
+  }
+
+  const cikti = sonuc.result || sonuc;
+  const resimVerisi = cikti.image || cikti.images?.[0];
+
+  if (typeof resimVerisi !== "string" || !resimVerisi.length) {
+    throw new Error("Yedek model geçerli görsel döndürmedi.");
+  }
+
+  gorselSayac.adet++;
+
+  return sonuc;
+}
 async function gorselPromptunuGel(prompt) {
   if (!API_KEY) return prompt;
 
