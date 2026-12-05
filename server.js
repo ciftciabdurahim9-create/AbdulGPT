@@ -2,20 +2,26 @@
 const express = require("express");
 const crypto = require("crypto");
 const path = require("path");
-const net = require("net");
 const { mcpWebSearch } = require("./mcp-client");
+const security = require("./security");
+
 const app = express();
 
-function istemciIp(req) {
-  const forwarded = req.headers["x-forwarded-for"];
+const TRUST_PROXY_HOPS = Number(
+  process.env.TRUST_PROXY_HOPS ?? 1
+);
 
-  if (typeof forwarded === "string") {
-    const ip = forwarded.split(",")[0].trim();
-    if (net.isIP(ip)) return ip;
-  }
-
-  return req.socket?.remoteAddress || "Bilinmiyor";
+if (
+  !Number.isInteger(TRUST_PROXY_HOPS) ||
+  TRUST_PROXY_HOPS < 0 ||
+  TRUST_PROXY_HOPS > 3
+) {
+  throw new Error("TRUST_PROXY_HOPS değeri 0 ile 3 arasında olmalı.");
 }
+
+app.set("trust proxy", TRUST_PROXY_HOPS);
+
+const istemciIp = security.clientIp;
 
 const adminPanel = require("./admin");
 
@@ -213,7 +219,7 @@ const ozet = x =>
 
 const sifreTamam = g =>
   !SIFRE || crypto.timingSafeEqual(ozet(g || ""), ozet(SIFRE));
-
+app.use(security.securityHeaders);
 app.use(express.json({ limit: "6mb" }));
 
 app.use(adminPanel.logMiddleware);
@@ -1014,7 +1020,7 @@ async function gorselIstemi(istem, signal, resim) {
 // GÖRSEL OLUŞTURMA VE DÜZENLEME API
 // =====================================================
 
-app.post("/api/gorsel", async (req, res) => {
+app.post("/api/gorsel", security.imageGuard, async (req, res) => {
   try {
     const body = req.body || {};
     const prompt = body.prompt ?? body.istem;
