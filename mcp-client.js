@@ -3,18 +3,27 @@ const {
   StreamableHTTPClientTransport
 } = require("@modelcontextprotocol/sdk/client/streamableHttp.js");
 
-const MCP_SERVER_URL = process.env.MCP_SERVER_URL;
-const MCP_TOKEN = process.env.MCP_TOKEN;
+async function mcpWebSearch(query) {
+  const serverUrl = process.env.MCP_SERVER_URL;
+  const token = process.env.MCP_TOKEN;
 
-async function abdulgptWebSearch(query) {
-  if (!MCP_SERVER_URL || !MCP_TOKEN) {
+  if (!serverUrl || !token) {
     throw new Error("MCP bağlantı ayarları eksik.");
   }
 
-  const temizSorgu = String(query || "").trim().slice(0, 1000);
+  const temizSorgu = String(query || "").trim().slice(0, 300);
 
-  if (!temizSorgu) {
-    throw new Error("Arama sorgusu boş olamaz.");
+  if (temizSorgu.length < 2) {
+    throw new Error("Arama sorgusu geçersiz.");
+  }
+
+  const url = new URL(serverUrl);
+
+  if (
+    url.protocol !== "https:" &&
+    url.hostname !== "localhost"
+  ) {
+    throw new Error("MCP bağlantısı HTTPS kullanmalı.");
   }
 
   const controller = new AbortController();
@@ -31,16 +40,10 @@ async function abdulgptWebSearch(query) {
   let transport;
 
   try {
-    const url = new URL(MCP_SERVER_URL);
-
-    if (url.protocol !== "https:" && url.hostname !== "localhost") {
-      throw new Error("MCP adresi HTTPS kullanmalı.");
-    }
-
     transport = new StreamableHTTPClientTransport(url, {
       requestInit: {
         headers: {
-          Authorization: `Bearer ${MCP_TOKEN}`
+          Authorization: `Bearer ${token}`
         },
         signal: controller.signal
       }
@@ -55,23 +58,47 @@ async function abdulgptWebSearch(query) {
       }
     });
 
-    const text = Array.isArray(result?.content)
-      ? result.content
-          .filter(item => item.type === "text")
-          .map(item => item.text)
-          .join("\n")
-      : "";
+    if (result?.isError) {
+      throw new Error("MCP arama aracı hata verdi.");
+    }
+
+    const raw = (result?.content || [])
+      .filter(item => item.type === "text")
+      .map(item => item.text)
+      .join("\n");
+
+    if (!raw) {
+      throw new Error("MCP boş yanıt döndürdü.");
+    }
+
+    let parsed;
+
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error("MCP yanıtı okunamadı.");
+    }
 
     return {
-      ok: !result?.isError,
-      result: String(text).slice(0, 20000)
+      answer: typeof parsed.answer === "string"
+        ? parsed.answer
+        : null,
+
+      results: Array.isArray(parsed.results)
+        ? parsed.results.slice(0, 5).map(item => ({
+            title: String(item.title || "").slice(0, 300),
+            url: String(item.url || "").slice(0, 1000),
+            content: String(item.content || "").slice(0, 1200)
+          }))
+        : []
     };
+
   } catch (error) {
     if (error.name === "AbortError") {
       throw new Error("MCP isteği zaman aşımına uğradı.");
     }
 
-    throw new Error("MCP arama hizmetine şu anda ulaşılamıyor.");
+    throw new Error("MCP internet araması başarısız.");
   } finally {
     clearTimeout(timeout);
 
@@ -86,5 +113,5 @@ async function abdulgptWebSearch(query) {
 }
 
 module.exports = {
-  abdulgptWebSearch
+  mcpWebSearch
 };
