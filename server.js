@@ -50,7 +50,25 @@ const CF_DUZEN_MODEL =
 
 const GORSEL_GUNLUK =
   Number(process.env.GORSEL_GUNLUK) || 200;
+// =====================================================
+// CLOUDINARY GÖRSEL YEDEK SİSTEMİ
+// =====================================================
 
+const CLOUDINARY_CLOUD_NAME =
+  process.env.CLOUDINARY_CLOUD_NAME || "";
+
+const CLOUDINARY_API_KEY =
+  process.env.CLOUDINARY_API_KEY || "";
+
+const CLOUDINARY_API_SECRET =
+  process.env.CLOUDINARY_API_SECRET || "";
+
+const CLOUDINARY_HAZIR =
+  Boolean(
+    CLOUDINARY_CLOUD_NAME &&
+    CLOUDINARY_API_KEY &&
+    CLOUDINARY_API_SECRET
+  );
 // =====================================================
 // E-POSTA AYARLARI - RESEND API
 // =====================================================
