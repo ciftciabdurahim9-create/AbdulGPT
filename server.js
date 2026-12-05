@@ -1310,14 +1310,37 @@ if (resim) {
       throw new Error("Ana model geçerli görsel döndürmedi.");
     }
 
-  } catch (anaHata) {
+    } catch (anaHata) {
     console.warn(
       "Ana model başarısız. Yedek modele geçiliyor:",
       anaHata.message
     );
 
-    // Ana model başarısızsa yedek model denenir.
-    sonuc = await gorselYedekIstemi(sonPrompt);
+    try {
+      // İkinci olarak Cloudflare yedek modeli denenir.
+      sonuc = await gorselYedekIstemi(sonPrompt);
+
+    } catch (yedekHata) {
+      console.warn(
+        "Cloudflare yedek modeli de başarısız:",
+        yedekHata.message
+      );
+
+      // Son olarak Cloudinary denenir.
+      if (!CLOUDINARY_HAZIR) {
+        throw yedekHata;
+      }
+
+      const cloudinaryBase64 =
+        await cloudinaryGorselIstemi(sonPrompt);
+
+      // Mevcut görsel yanıt formatıyla uyumlu hale getir.
+      sonuc = {
+        result: {
+          image: cloudinaryBase64
+        }
+      };
+    }
   }
 }
     const cikti = sonuc && sonuc.result
