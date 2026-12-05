@@ -480,11 +480,19 @@ function oku(metin){
 
 function gorselIstegiMi(metin){
   const x = metin.toLocaleLowerCase("tr-TR").trim();
-  const sinir = k => new RegExp("(?<![\\p{L}\\p{N}])(" + k + ")(?![\\p{L}\\p{N}])", "u");
-  const gorsel = sinir("görsel|resim|fotoğraf|çizim|illüstrasyon|logo|afiş|poster").test(x);
-  const eylem = sinir("oluştur|üret|çiz|hazırla|tasarla|yap").test(x);
-  return (gorsel && eylem) || sinir("çiz").test(x) || /generate\s+(an?\s+)?image|create\s+(an?\s+)?image/i.test(x);
+  
+function gorselIstegiMi(metin) {
+  const x = metin.toLocaleLowerCase("tr-TR").trim();
+
+  const gorsel = /görsel|resim|fotoğraf|çizim|illüstrasyon|logo|afiş|poster|manzara|sahne|gökdelen|sinematik|geniş açı|4k|gerçekçi|gün batımı|uçan araç|teknoloji şehri/.test(x);
+
+  const eylem = /oluştur|üret|çiz|hazırla|tasarla|yap|resmet|generate|create/.test(x);
+
+  return (gorsel && eylem) ||
+    /çiz|resmet/.test(x) ||
+    /generate\s+(an?\s+)?image|create\s+(an?\s+)?image/i.test(x);
 }
+  
 function temizle(s){ return s.replace(/\[HATIRLA:[^\]]*\]/g, "").replace(/\[HATIRLA:[^\]]*$/, "").replace(/\s+$/, ""); }
 function mat(el){
   if (window.renderMathInElement)
