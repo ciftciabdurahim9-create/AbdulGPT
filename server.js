@@ -959,61 +959,68 @@ URL: ${kaynak.url || ""}
 // DEVAMI 3. PARÇADA
 // =====================================================
         
-const gorselSayac = {
-  gun: "",
-  adet: 0
-};
 
-async function gorselIstemi(istem, signal, resim) {
-  const bugun = turkiyeTarihi();
+async function gorselPromptunuGel(prompt) {
+  if (!API_KEY) return prompt;
 
-  if (gorselSayac.gun !== bugun) {
-    gorselSayac.gun = bugun;
-    gorselSayac.adet = 0;
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": API_KEY
+        },
+        body: JSON.stringify({
+          contents: [{
+            role: "user",
+            parts: [{
+              text:
+                "Sen AbdulGPT'nin görsel prompt uzmanısın. " +
+                "Aşağıdaki Türkçe isteği FLUX görsel modeli için " +
+                "açık, anlaşılır ve ayrıntılı bir İngilizce prompta dönüştür.\n\n" +
+                "KURALLAR:\n" +
+                "- Kullanıcının istediği sahneyi aynen koru.\n" +
+                "- Ana nesneleri ve renkleri değiştirme.\n" +
+                "- Kullanıcının istemediği nesneleri ekleme.\n" +
+                "- Hayali ayrıntılar uydurma.\n" +
+                "- Kompozisyonu ve ortamı netleştir.\n" +
+                "- İstenen yazıları aynen koru.\n" +
+                "- Yalnızca görsel promptunu döndür.\n\n" +
+                "KULLANICI İSTEĞİ:\n" + prompt
+            }]
+          }],
+          generationConfig: {
+            temperature: 0.2,
+            maxOutputTokens: 500
+          }
+        })
+      }
+    );
+
+    if (!response.ok) {
+      console.warn("Prompt geliştirme başarısız:", response.status);
+      return prompt;
+    }
+
+    const data = await response.json();
+
+    const gelistirilmis = (
+      data.candidates?.[0]?.content?.parts || []
+    )
+      .map(p => p.text || "")
+      .join("")
+      .trim();
+
+    return gelistirilmis
+      ? gelistirilmis.slice(0, 3000)
+      : prompt;
+
+  } catch (err) {
+    console.error("Prompt geliştirme hatası:", err);
+    return prompt;
   }
-
-  if (gorselSayac.adet >= GORSEL_GUNLUK) {
-    throw new Error("Günlük görsel oluşturma sınırına ulaşıldı.");
-  }
-
-  const model = resim ? CF_DUZEN_MODEL : CF_MODEL;
-  const inputs = { prompt: istem };
-
-  if (resim) {
-    inputs.input_image = resim;
-  }
-
-  const apiUrl = resim
-    ? `https://api.cloudflare.com/client/v4/accounts/${CF_HESAP}/ai/run`
-    : `https://api.cloudflare.com/client/v4/accounts/${CF_HESAP}/ai/run/${model}`;
-
-  const gonderilecekVeri = resim
-    ? { model, input: inputs }
-    : inputs;
-
-  const response = await fetch(apiUrl, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${CF_TOKEN}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify(gonderilecekVeri),
-    signal
-  });
-
-  if (!response.ok) {
-    const hata = await response.text();
-    throw new Error(`Görsel API hatası: ${hata}`);
-  }
-
-  const sonuc = await response.json();
-
-  if (sonuc.success === false) {
-    throw new Error("Cloudflare görsel oluşturma işlemi başarısız.");
-  }
-
-  gorselSayac.adet++;
-  return sonuc;
 }
 
 // =====================================================
@@ -1064,12 +1071,15 @@ app.post("/api/gorsel", security.imageGuard, async (req, res) => {
       resim = eslesme[2];
     }
 
-    const sonuc = await gorselIstemi(
-      prompt.trim(),
-      undefined,
-      resim
-    );
+    const sonPrompt = resim
+  ? prompt.trim()
+  : await gorselPromptunuGel(prompt.trim());
 
+const sonuc = await gorselIstemi(
+  sonPrompt,
+  undefined,
+  resim
+);
     const cikti = sonuc && sonuc.result
       ? sonuc.result
       : sonuc;
