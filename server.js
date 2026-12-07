@@ -44,6 +44,7 @@ const MCP_CONFIGURED = Boolean(
   String(process.env.MCP_TOKEN || "").trim()
 );
 
+const TAVILY_API_KEY = process.env.TAVILY_API_KEY || "";
 const CF_HESAP = process.env.CLOUDFLARE_ACCOUNT_ID || "";
 const CF_TOKEN = process.env.CLOUDFLARE_API_TOKEN || "";
 const CF_HAZIR = Boolean(CF_HESAP && CF_TOKEN);
