@@ -36,7 +36,9 @@ const API_KEY = process.env.GEMINI_API_KEY || "";
 const MODEL = process.env.MODEL || "gemini-flash-latest";
 const MODEL_GUCLU = process.env.MODEL_GUCLU || "gemini-pro-latest";
 
-const TAVILY_API_KEY = process.env.TAVILY_API_KEY || "";
+const FIRECRAWL_API_KEY = process.env.FIRECRAWL_API_KEY || "";
+const EXA_API_KEY = process.env.EXA_API_KEY || "";
+const BRAVE_API_KEY = process.env.BRAVE_API_KEY || "";
 const MCP_CONFIGURED = Boolean(
   String(process.env.MCP_SERVER_URL || "").trim() &&
   String(process.env.MCP_TOKEN || "").trim()
@@ -452,70 +454,246 @@ function aramaSorgusuOlustur(messages) {
 
   return sorgu.slice(0, 300);
 }
-
-// MCP'yi dener, başarısızsa Tavily'ye geçer.
+// Tavily → Firecrawl → Exa → Brave → MCP sıralı yedekleme
 async function aramaYap(sorgu) {
-  if (MCP_CONFIGURED) {
-    try {
-      const veri = await mcpWebSearch(sorgu);
-      const sonuclar = Array.isArray(veri.results)
-        ? veri.results.slice(0, 5)
-        : [];
+  const temizSorgu = String(sorgu || "").trim().slice(0, 300);
+
+  if (temizSorgu.length < 2) {
+    throw httpHata(400, "Arama sorgusu geçersiz.");
+  }
+
+  // Sağlayıcı sonuçlarını ortak formata dönüştürür.
+  function sonuclariDuzenle(liste, kaynak) {
+    if (!Array.isArray(liste)) return [];
+
+    const gorulen = new Set();
+
+    return liste.map(item => {
+      const url = String(item.url || "").trim();
+
+      if (!/^https?:\/\//i.test(url)) return null;
+
+      try {
+        const parsedUrl = new URL(url);
+        if (!["http:", "https:"].includes(parsedUrl.protocol)) return null;
+      } catch {
+        return null;
+      }
+
+      if (gorulen.has(url)) return null;
+      gorulen.add(url);
+
+      let icerik = item.content ||
+        item.description ||
+        item.snippet ||
+        item.text ||
+        "";
+
+      if (Array.isArray(item.highlights)) {
+        icerik = item.highlights.join("\n");
+      }
+
+      if (typeof icerik !== "string") {
+        icerik = String(icerik || "");
+      }
 
       return {
-        sonuclar,
-        metin: kaynaklariMetinYap(veri.answer, sonuclar)
+        title: String(item.title || "Başlıksız").slice(0, 300),
+        url: url.slice(0, 1000),
+        content: icerik.slice(0, 2500),
+        source: kaynak,
+        publishedDate: item.publishedDate || item.published_date || null
       };
-    } catch (err) {
-      console.error("MCP arama hatası:", err);
-
-      if (!TAVILY_API_KEY) {
-        throw httpHata(502, "MCP internet araması başarısız.");
-      }
-    }
+    }).filter(Boolean).slice(0, 5);
   }
+
+  async function jsonIstek(url, options) {
+    const yanit = await fetch(url, {
+      ...options,
+      signal: AbortSignal.timeout(DIS_ISTEK_ZAMAN_ASIMI)
+    });
+
+    const veri = await yanit.json().catch(() => null);
+
+    if (!yanit.ok) {
+      throw new Error(`${yanit.status} HTTP hatası`);
+    }
+
+    if (!veri || typeof veri !== "object") {
+      throw new Error("Geçersiz API yanıtı.");
+    }
+
+    return veri;
+  }
+
+  // Her sağlayıcı başarısız olursa sıradakine geçilir.
+  const saglayicilar = [];
 
   if (TAVILY_API_KEY) {
-    try {
-      const yanit = await fetch("https://api.tavily.com/search", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(DIS_ISTEK_ZAMAN_ASIMI),
-        body: JSON.stringify({
-          api_key: TAVILY_API_KEY,
-          query: sorgu,
-          search_depth: "basic",
-          topic: "general",
-          max_results: 5,
-          include_answer: false
-        })
-      });
-
-      const veri = await yanit.json().catch(() => ({}));
-
-      if (!yanit.ok) {
-        throw new Error(
-          veri.detail || veri.message || `Tavily hata kodu ${yanit.status}`
+    saglayicilar.push({
+      ad: "Tavily",
+      ara: async () => {
+        const veri = await jsonIstek(
+          "https://api.tavily.com/search",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              api_key: TAVILY_API_KEY,
+              query: temizSorgu,
+              search_depth: "basic",
+              topic: "general",
+              max_results: 5,
+              include_answer: false
+            })
+          }
         );
+
+        return veri.results;
+      }
+    });
+  }
+
+  if (FIRECRAWL_API_KEY) {
+    saglayicilar.push({
+      ad: "Firecrawl",
+      ara: async () => {
+        const veri = await jsonIstek(
+          "https://api.firecrawl.dev/v2/search",
+          {
+            method: "POST",
+            headers: {
+              "Authorization": `Bearer ${FIRECRAWL_API_KEY}`,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              query: temizSorgu,
+              limit: 5,
+              country: "TR"
+            })
+          }
+        );
+
+        return veri.data?.web || veri.data || veri.results || [];
+      }
+    });
+  }
+
+  if (EXA_API_KEY) {
+    saglayicilar.push({
+      ad: "Exa",
+      ara: async () => {
+        const veri = await jsonIstek(
+          "https://api.exa.ai/search",
+          {
+            method: "POST",
+            headers: {
+              "x-api-key": EXA_API_KEY,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              query: temizSorgu,
+              type: "auto",
+              numResults: 5,
+              contents: {
+                highlights: true
+              }
+            })
+          }
+        );
+
+        return veri.results || [];
+      }
+    });
+  }
+
+  if (BRAVE_API_KEY) {
+    saglayicilar.push({
+      ad: "Brave",
+      ara: async () => {
+        const params = new URLSearchParams({
+          q: temizSorgu,
+          country: "TR",
+          search_lang: "tr",
+          count: "5",
+          safesearch: "strict"
+        });
+
+        const veri = await jsonIstek(
+          `https://api.search.brave.com/res/v1/web/search?${params}`,
+          {
+            method: "GET",
+            headers: {
+              "Accept": "application/json",
+              "X-Subscription-Token": BRAVE_API_KEY
+            }
+          }
+        );
+
+        return veri.web?.results || [];
+      }
+    });
+  }
+
+  // Önce ücretli/harici arama sağlayıcıları denenir.
+  for (const saglayici of saglayicilar) {
+    try {
+      const hamSonuclar = await saglayici.ara();
+      const sonuclar = sonuclariDuzenle(
+        hamSonuclar,
+        saglayici.ad
+      );
+
+      if (sonuclar.length > 0) {
+        console.log(`${saglayici.ad} araması başarılı.`);
+
+        return {
+          sonuclar,
+          metin: kaynaklariMetinYap("", sonuclar)
+        };
       }
 
-      const sonuclar = Array.isArray(veri.results)
-        ? veri.results.slice(0, 5)
-        : [];
-
-      return {
-        sonuclar,
-        metin: kaynaklariMetinYap("", sonuclar)
-      };
+      console.warn(`${saglayici.ad} boş sonuç döndürdü.`);
     } catch (err) {
-      console.error("Tavily arama hatası:", err);
-      throw httpHata(502, "İnternet araması başarısız.");
+      console.error(
+        `${saglayici.ad} arama hatası:`,
+        err.message
+      );
     }
   }
 
-  throw httpHata(503, "İnternet araması yapılandırılmamış.");
-}
+  // Son çare: mevcut MCP bağlantısı.
+  if (MCP_CONFIGURED) {
+    try {
+      const veri = await mcpWebSearch(temizSorgu);
+      const sonuclar = sonuclariDuzenle(
+        veri.results,
+        "MCP"
+      );
 
+      if (sonuclar.length > 0 || veri.answer) {
+        console.log("MCP araması başarılı.");
+
+        return {
+          sonuclar,
+          metin: kaynaklariMetinYap(
+            veri.answer || "",
+            sonuclar
+          )
+        };
+      }
+    } catch (err) {
+      console.error("MCP arama hatası:", err.message);
+    }
+  }
+
+  throw httpHata(
+    503,
+    "Şu anda hiçbir internet arama sağlayıcısından sonuç alınamadı."
+  );
+  }
 // =====================================================
 // GEMINI YARDIMCILARI
 // =====================================================
@@ -662,9 +840,17 @@ app.use(express.static(path.join(__dirname, "public")));
 app.get("/api/durum", (req, res) => {
   res.json({
     sifreli: Boolean(SIFRE),
-    internetArama: MCP_CONFIGURED || Boolean(TAVILY_API_KEY),
-    tavilySearch: MCP_CONFIGURED || Boolean(TAVILY_API_KEY),
-    mcp: MCP_CONFIGURED,
+    internetArama: MCP_CONFIGURED ||
+  Boolean(TAVILY_API_KEY) ||
+  Boolean(FIRECRAWL_API_KEY) ||
+  Boolean(EXA_API_KEY) ||
+  Boolean(BRAVE_API_KEY),
+
+tavilySearch: Boolean(TAVILY_API_KEY),
+firecrawlSearch: Boolean(FIRECRAWL_API_KEY),
+exaSearch: Boolean(EXA_API_KEY),
+braveSearch: Boolean(BRAVE_API_KEY),
+mcp: MCP_CONFIGURED,
     gorsel: CF_HAZIR || CLOUDINARY_HAZIR,
     eposta: Boolean(RESEND_API_KEY && MAIL_TO),
     akilliMod: true,
