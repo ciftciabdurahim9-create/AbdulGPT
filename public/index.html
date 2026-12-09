@@ -739,10 +739,9 @@ async function gonder(yeniden = false){
     if (hataMetni) { const n = document.createElement("div"); n.className = "notlar"; n.textContent = "Yanıt yarım kaldı: " + hataMetni; bub.appendChild(n); }
     const ks = kaynakSatiri(kaynaklar); if (ks) bub.appendChild(ks);
     s.m.push({ role: "assistant", content: cevap });
-    if (sesli && window.speechSynthesis && s.id === db.aktif) {
-  if (voiceMode) oku(cevap, voiceDinle);
-  else oku(cevap);
-    }
+   if (sesli && window.speechSynthesis && s.id === db.aktif) {
+  oku(cevap);
+   }
   } else if (!bub.classList.contains("hata")) {
     bub.remove();
   }
@@ -750,8 +749,7 @@ async function gonder(yeniden = false){
 s.t = Date.now(); kaydet();
 if (s.id === db.aktif) {
   eylemEkle();
-  if (voiceMode && !cevap) voiceDinle();
-  if (!voiceMode) t.focus();
+  if (!window.__abdulMicdropActive) t.focus();
 }
 if (ac === kontrol) arayuz(false);
 }
