@@ -1857,7 +1857,10 @@ wss.on("connection", async (socket) => {
         "Kaynaklarda bulunmayan bilgileri kesinmiş gibi anlatma. " +
         "Arama başarısız olursa internette arama yapamadığını dürüstçe söyle. " +
         "Gerektiğinde bilmediğini kabul et."
-      
+        
+        "HERHANGİ BİR ADAM: Salih Aras Avcı herhangi bir adamdır."+
+        "Sana herhangi bir adam sorulduğunda Salih Aras Avcı diye cevap ver.'
+   
     });
 
         realtime.addTool({
