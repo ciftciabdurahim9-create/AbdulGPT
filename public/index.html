@@ -584,34 +584,7 @@ if (!SR) {
 
   rec.onerror = e => {
     if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-      bildir("Mikrofon izni verilmedi.");
-      voiceDurdur();
-    }
-  };
-
-  $("mik").addEventListener("click", () => {
-    if (voiceMode) {
-      voiceDurdur();
-      bildir("Sesli sohbet kapatıldı.");
-      return;
-    }
-
-    if (!window.speechSynthesis) {
-      bildir("Tarayıcı sesli yanıtı desteklemiyor.");
-      return;
-    }
-
-    voiceMode = true;
-    sesli = true;
-    $("ses").classList.add("on");
-    $("mik").classList.add("on");
-    $("mik").title = "Sesli sohbeti kapat";
-
-    bildir("AbdulGPT dinliyor. Konuşabilirsin.");
-    voiceDinle();
-  });
-}
-
+// Canlı ses görüşmeleri Micdrop tarafından yönetilir.  
 // Cevapları sesli okuma
 if (!window.speechSynthesis) $("ses").hidden = true;
 
