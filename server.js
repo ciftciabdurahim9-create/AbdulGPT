@@ -1848,45 +1848,7 @@ wss.on("connection", async (socket) => {
     }
   }
 });
-    if (!sifreTamam(params.sifre)) {
-      const { MicdropError, MicdropErrorCode } = micdrop;
-
-      throw new MicdropError(
-        MicdropErrorCode.Unauthorized,
-        "Geçersiz giriş."
-      );
-    }
-
-    if (!process.env.GEMINI_API_KEY) {
-      throw new Error("GEMINI_API_KEY bulunamadı.");
-    }
-
-    const realtime = new GeminiLive({
-      apiKey: process.env.GEMINI_API_KEY,
-      model: process.env.VOICE_MODEL || "gemini-3.8-live",
-      systemPrompt:
-        "Sen AbdulGPT'sin. Türkçe, doğal ve anlaşılır konuş. " +
-        "Bilmediğin bilgileri uydurma. Emin olmadığında bunu belirt."
-    });
-
-    new MicdropServer(socket, {
-      realtime,
-      generateFirstMessage: true
-    });
-
-    console.log("AbdulGPT canlı ses bağlantısı başlatıldı.");
-
-  } catch (error) {
-    console.error("Ses bağlantısı hatası:", error);
-
-    if (handleError) {
-      handleError(socket, error);
-    } else if (socket.readyState === 1) {
-      socket.close(1011, "Ses bağlantısı kurulamadı.");
-    }
-  }
-});
-
+    
 sunucu.listen(PORT, () => {
   console.log(`AbdulGPT sunucusu ${PORT} portunda çalışıyor.`);
   console.log("Türkiye saati:", turkiyeZamani());
