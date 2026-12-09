@@ -857,7 +857,7 @@ async function micdropYukle() {
   if (Micdrop) return Micdrop;
 
   const paket = await import(
-    "https://unpkg.com/@micdrop/web@latest/dist/index.js"
+    "https://esm.sh/@micdrop/web@1.6.0"
   );
 
   Micdrop = paket.Micdrop;
