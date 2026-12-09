@@ -894,7 +894,44 @@ app.post("/api/giris", (req, res) => {
 
   res.status(401).json({ hata: "Şifre yanlış." });
 });
+// Canlı ses bağlantısı için geçici anahtar üret.
+app.post("/api/voice-token", (req, res) => {
+  const ip = istemciIp(req);
 
+  if (!limitKontrol("voice-token-" + ip, 5, 60 * 1000)) {
+    return res.status(429).json({
+      hata: "Çok fazla ses bağlantısı isteği. Bir dakika sonra tekrar dene."
+    });
+  }
+
+  if (!sifreTamam(headerSifre(req))) {
+    return res.status(401).json({
+      hata: "Şifre gerekli veya yanlış."
+    });
+  }
+
+  const simdi = Date.now();
+
+  for (const [anahtar, kayit] of VOICE_TOKENS) {
+    if (kayit.expiresAt <= simdi) {
+      VOICE_TOKENS.delete(anahtar);
+    }
+  }
+
+  const token = crypto.randomBytes(32).toString("hex");
+
+  // İki saat geçerli. Micdrop bağlantı koparsa aynı anahtarla
+  // yeniden bağlanabildiği için ilk kullanımda silinmez.
+  VOICE_TOKENS.set(token, {
+    expiresAt: simdi + 2 * 60 * 60 * 1000
+  });
+
+  res.set("Cache-Control", "no-store");
+  res.json({
+    token,
+    expiresIn: 7200
+  });
+});
 // =====================================================
 // CHAT API (SSE)
 // =====================================================
@@ -1744,8 +1781,7 @@ const wss = new WebSocketServer({
   server: sunucu,
   path: "/voice"
 });
-
-wss.on("connection", async (socket, req) => {
+wss.on("connection", async (socket) => {
   let handleError;
 
   try {
@@ -1754,6 +1790,8 @@ wss.on("connection", async (socket, req) => {
 
     const {
       MicdropServer,
+      MicdropError,
+      MicdropErrorCode,
       waitForParams,
       handleError: hataYonet
     } = micdrop;
@@ -1761,13 +1799,55 @@ wss.on("connection", async (socket, req) => {
     handleError = hataYonet;
 
     const params = await waitForParams(socket, value => {
-      if (!value || typeof value.sifre !== "string") {
-        throw new Error("Giriş bilgisi eksik.");
+      if (
+        !value ||
+        typeof value.token !== "string" ||
+        !/^[a-f0-9]{64}$/.test(value.token)
+      ) {
+        throw new Error("Ses bağlantısı anahtarı geçersiz.");
       }
 
       return value;
     });
 
+    const tokenData = VOICE_TOKENS.get(params.token);
+
+    if (!tokenData || tokenData.expiresAt <= Date.now()) {
+      throw new MicdropError(
+        MicdropErrorCode.Unauthorized,
+        "Ses bağlantısının süresi dolmuş. Tekrar dene."
+      );
+    }
+
+    if (!API_KEY) {
+      throw new Error("GEMINI_API_KEY bulunamadı.");
+    }
+
+    const realtime = new GeminiLive({
+      apiKey: API_KEY,
+      model: process.env.VOICE_MODEL || "gemini-3.8-live",
+      systemPrompt:
+        "Sen AbdulGPT'sin. Türkçe, doğal ve anlaşılır konuş. " +
+        "Bilmediğin bilgileri uydurma. Emin olmadığında bunu belirt."
+    });
+
+    new MicdropServer(socket, {
+      realtime,
+      generateFirstMessage: true
+    });
+
+    console.log("AbdulGPT canlı ses bağlantısı başlatıldı.");
+
+  } catch (error) {
+    console.error("Ses bağlantısı hatası:", error);
+
+    if (handleError) {
+      handleError(socket, error);
+    } else if (socket.readyState === 1) {
+      socket.close(1011, "Ses bağlantısı kurulamadı.");
+    }
+  }
+});
     if (!sifreTamam(params.sifre)) {
       const { MicdropError, MicdropErrorCode } = micdrop;
 
