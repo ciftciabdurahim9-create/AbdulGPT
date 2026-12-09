@@ -69,7 +69,8 @@ const MAIL_TO = process.env.MAIL_TO || "";
 const RESEND_FROM =
   process.env.RESEND_FROM || "AbdulGPT <onboarding@resend.dev>";
 const GUNLUK_ONERI_LIMITI = Number(process.env.GUNLUK_ONERI_LIMITI) || 100;
-
+// Canlı ses için kısa ömürlü bağlantı anahtarları.
+const VOICE_TOKENS = new Map();
 // Dış servis çağrıları için zaman aşımı (ms).
 const DIS_ISTEK_ZAMAN_ASIMI = 20 * 1000;
 
