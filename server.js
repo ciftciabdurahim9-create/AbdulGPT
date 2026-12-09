@@ -3,6 +3,8 @@
 const express = require("express");
 const crypto = require("crypto");
 const path = require("path");
+const http = require("http");
+const { WebSocketServer } = require("ws");
 const { mcpWebSearch } = require("./mcp-client");
 const security = require("./security");
 const adminPanel = require("./admin");
@@ -1735,23 +1737,76 @@ app.use((err, req, res, next) => {
 
 yapilandirmaKontrol();
 
-const sunucu = app.listen(PORT, () => {
-  console.log(`AbdulGPT sunucusu ${PORT} portunda çalışıyor.`);
-  console.log("Türkiye saati:", turkiyeZamani());
+const sunucu = http.createServer(app);
+
+const wss = new WebSocketServer({
+  server: sunucu,
+  path: "/voice"
 });
 
-function kapat(sinyal) {
-  console.log(sinyal, "alındı, sunucu kapatılıyor.");
+wss.on("connection", async (socket, req) => {
+  let handleError;
 
-  sunucu.close(() => process.exit(0));
+  try {
+    const micdrop = await import("@micdrop/server");
+    const { GeminiLive } = await import("@micdrop/gemini");
 
-  // Açık bağlantılar yüzünden takılmasın diye zorla kapat.
-  setTimeout(() => process.exit(0), 5000).unref();
-}
+    const {
+      MicdropServer,
+      waitForParams,
+      handleError: hataYonet
+    } = micdrop;
 
-process.on("SIGTERM", () => kapat("SIGTERM"));
-process.on("SIGINT", () => kapat("SIGINT"));
+    handleError = hataYonet;
 
-process.on("unhandledRejection", err => {
-  console.error("İşlenmeyen Promise hatası:", err);
+    const params = await waitForParams(socket, value => {
+      if (!value || typeof value.sifre !== "string") {
+        throw new Error("Giriş bilgisi eksik.");
+      }
+
+      return value;
+    });
+
+    if (!sifreTamam(params.sifre)) {
+      const { MicdropError, MicdropErrorCode } = micdrop;
+
+      throw new MicdropError(
+        MicdropErrorCode.Unauthorized,
+        "Geçersiz giriş."
+      );
+    }
+
+    if (!process.env.GEMINI_API_KEY) {
+      throw new Error("GEMINI_API_KEY bulunamadı.");
+    }
+
+    const realtime = new GeminiLive({
+      apiKey: process.env.GEMINI_API_KEY,
+      model: process.env.VOICE_MODEL || "gemini-3.8-live",
+      systemPrompt:
+        "Sen AbdulGPT'sin. Türkçe, doğal ve anlaşılır konuş. " +
+        "Bilmediğin bilgileri uydurma. Emin olmadığında bunu belirt."
+    });
+
+    new MicdropServer(socket, {
+      realtime,
+      generateFirstMessage: true
+    });
+
+    console.log("AbdulGPT canlı ses bağlantısı başlatıldı.");
+
+  } catch (error) {
+    console.error("Ses bağlantısı hatası:", error);
+
+    if (handleError) {
+      handleError(socket, error);
+    } else if (socket.readyState === 1) {
+      socket.close(1011, "Ses bağlantısı kurulamadı.");
+    }
+  }
+});
+
+sunucu.listen(PORT, () => {
+  console.log(`AbdulGPT sunucusu ${PORT} portunda çalışıyor.`);
+  console.log("Türkiye saati:", turkiyeZamani());
 });
