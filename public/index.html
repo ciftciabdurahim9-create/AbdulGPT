@@ -493,32 +493,155 @@ $("dosya").addEventListener("change", () => {
   rd.readAsDataURL(f);
 });
 $("onkaldir").addEventListener("click", () => { bekleyeniTemizle(); if (cur().mod === "gorsel") cur().mod = "genel"; yer(); });
-
-// Mikrofon
+// Mikrofon ve sürekli sesli sohbet
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
-if (!SR) $("mik").hidden = true;
-else {
-  rec = new SR(); rec.lang = "tr-TR"; rec.interimResults = true;
-  rec.onresult = e => { t.value = Array.from(e.results).map(r => r[0].transcript).join(""); t.dispatchEvent(new Event("input")); };
-  rec.onend = () => $("mik").classList.remove("on");
-  rec.onerror = () => $("mik").classList.remove("on");
-  $("mik").addEventListener("click", () => {
-    if ($("mik").classList.contains("on")) { rec.stop(); return; }
-    try { rec.start(); $("mik").classList.add("on"); } catch {}
-  });
-}
-// Cevapları sesli okuma
-if (!window.speechSynthesis) $("ses").hidden = true;
-$("ses").addEventListener("click", () => {
-  sesli = !sesli; $("ses").classList.toggle("on", sesli);
-  if (!sesli) speechSynthesis.cancel();
-});
-function oku(metin){
-  const u = new SpeechSynthesisUtterance(metin.replace(/```[\s\S]*?```/g, " kod bloğu ").replace(/[*`#]/g, ""));
-  u.lang = "tr-TR"; speechSynthesis.speak(u);
+let voiceMode = false;
+let voiceWaiting = false;
+let voiceText = "";
+let voiceTimer = null;
+
+function voiceDinle() {
+  if (!voiceMode || yaziyor || !rec) return;
+
+  clearTimeout(voiceTimer);
+  voiceTimer = setTimeout(() => {
+    if (!voiceMode || yaziyor) return;
+    try {
+      rec.start();
+      $("mik").classList.add("on");
+      $("mik").textContent = "🎙️";
+      $("mik").title = "Dinleniyor — kapatmak için bas";
+    } catch {}
+  }, 500);
 }
 
+function voiceDurdur() {
+  voiceMode = false;
+  voiceWaiting = false;
+  voiceText = "";
+  clearTimeout(voiceTimer);
+
+  if (rec) {
+    try { rec.stop(); } catch {}
+  }
+
+  if (window.speechSynthesis) speechSynthesis.cancel();
+
+  sesli = false;
+  $("ses").classList.remove("on");
+  $("mik").classList.remove("on");
+  $("mik").textContent = "🎤";
+  $("mik").title = "Sesli sohbeti başlat";
+}
+
+if (!SR) {
+  $("mik").hidden = true;
+} else {
+  rec = new SR();
+  rec.lang = "tr-TR";
+  rec.continuous = false;
+  rec.interimResults = true;
+
+  rec.onresult = e => {
+    let kesinMetin = "";
+
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) {
+        kesinMetin += e.results[i][0].transcript + " ";
+      }
+    }
+
+    if (kesinMetin.trim()) {
+      voiceText += kesinMetin;
+      t.value = voiceText.trim();
+      t.dispatchEvent(new Event("input"));
+      voiceWaiting = true;
+    }
+  };
+
+  rec.onend = () => {
+    $("mik").classList.remove("on");
+
+    if (!voiceMode) return;
+
+    if (voiceWaiting) {
+      voiceWaiting = false;
+      const metin = voiceText.trim();
+      voiceText = "";
+
+      if (metin) {
+        t.value = metin;
+        t.dispatchEvent(new Event("input"));
+        gonder();
+      } else {
+        voiceDinle();
+      }
+    } else {
+      voiceDinle();
+    }
+  };
+
+  rec.onerror = e => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      bildir("Mikrofon izni verilmedi.");
+      voiceDurdur();
+    }
+  };
+
+  $("mik").addEventListener("click", () => {
+    if (voiceMode) {
+      voiceDurdur();
+      bildir("Sesli sohbet kapatıldı.");
+      return;
+    }
+
+    if (!window.speechSynthesis) {
+      bildir("Tarayıcı sesli yanıtı desteklemiyor.");
+      return;
+    }
+
+    voiceMode = true;
+    sesli = true;
+    $("ses").classList.add("on");
+    $("mik").classList.add("on");
+    $("mik").title = "Sesli sohbeti kapat";
+
+    bildir("AbdulGPT dinliyor. Konuşabilirsin.");
+    voiceDinle();
+  });
+}
+
+// Cevapları sesli okuma
+if (!window.speechSynthesis) $("ses").hidden = true;
+
+$("ses").addEventListener("click", () => {
+  sesli = !sesli;
+  $("ses").classList.toggle("on", sesli);
+  if (!sesli) speechSynthesis.cancel();
+});
+
+function oku(metin, tamamlandi) {
+  const u = new SpeechSynthesisUtterance(
+    metin.replace(/```[\s\S]*?```/g, " kod bloğu ").replace(/[*`#]/g, "")
+  );
+
+  u.lang = "tr-TR";
+
+  if (typeof tamamlandi === "function") {
+    let calisti = false;
+    const bitir = () => {
+      if (calisti) return;
+      calisti = true;
+      tamamlandi();
+    };
+    u.onend = bitir;
+    u.onerror = bitir;
+  }
+
+  speechSynthesis.speak(u);
+  return u;
+      }
 function gorselIstegiMi(metin) {
   const x = metin.toLocaleLowerCase("tr-TR").trim();
 
@@ -734,15 +857,21 @@ async function gonder(yeniden = false){
     if (hataMetni) { const n = document.createElement("div"); n.className = "notlar"; n.textContent = "Yanıt yarım kaldı: " + hataMetni; bub.appendChild(n); }
     const ks = kaynakSatiri(kaynaklar); if (ks) bub.appendChild(ks);
     s.m.push({ role: "assistant", content: cevap });
-    if (sesli && window.speechSynthesis && s.id === db.aktif) oku(cevap);
+    if (sesli && window.speechSynthesis && s.id === db.aktif) {
+  if (voiceMode) oku(cevap, voiceDinle);
+  else oku(cevap);
+    }
   } else if (!bub.classList.contains("hata")) {
     bub.remove();
   }
   if (bul.length) profilEkle(bul);
-
-  s.t = Date.now(); kaydet();
-  if (s.id === db.aktif) { eylemEkle(); t.focus(); }
-  if (ac === kontrol) arayuz(false);
+s.t = Date.now(); kaydet();
+if (s.id === db.aktif) {
+  eylemEkle();
+  if (voiceMode && !cevap) voiceDinle();
+  if (!voiceMode) t.focus();
+}
+if (ac === kontrol) arayuz(false);
 }
 $("f").addEventListener("submit", e => { e.preventDefault(); if (yaziyor) ac.abort(); else gonder(); });
 t.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!yaziyor) gonder(); } });
