@@ -825,6 +825,138 @@ arayuz(false); gorunum();
 matchMedia("(prefers-color-scheme: light)").addEventListener?.("change", () => { if (gor.tema === "oto") gorunum(); });
 girisKontrol();
 </script>
+
+<script type="module">
+let Micdrop = null;
+let sesBaslatiliyor = false;
+
+const mik = document.getElementById("mik");
+
+function sesBildir(metin) {
+  const d = document.createElement("div");
+  d.className = "toast";
+  d.setAttribute("role", "status");
+  d.textContent = metin;
+  document.body.appendChild(d);
+  setTimeout(() => d.remove(), 3500);
+}
+
+function sesArayuz(aktif, basliyor = false) {
+  window.__abdulMicdropActive = aktif || basliyor;
+
+  mik.classList.toggle("on", aktif || basliyor);
+
+  mik.title = aktif
+    ? "Canlı sesli sohbeti kapat"
+    : basliyor
+      ? "Bağlanıyor..."
+      : "Canlı sesli sohbeti başlat";
+}
+
+async function micdropYukle() {
+  if (Micdrop) return Micdrop;
+
+  const paket = await import(
+    "https://unpkg.com/@micdrop/web@1.0.0/dist/index.js"
+  );
+
+  Micdrop = paket.Micdrop;
+
+  Micdrop.on("StateChange", state => {
+    const aktif = Boolean(
+      state.isStarted ||
+      state.isStarting ||
+      state.isReconnecting
+    );
+
+    sesArayuz(aktif);
+
+    if (state.isAssistantSpeaking) {
+      mik.title = "AbdulGPT konuşuyor...";
+    } else if (state.isListening) {
+      mik.title = "AbdulGPT seni dinliyor...";
+    }
+  });
+
+  Micdrop.on("Error", error => {
+    console.error("Micdrop hatası:", error);
+    sesBildir(error.message || "Ses bağlantısında hata oluştu.");
+  });
+
+  return Micdrop;
+}
+
+mik.addEventListener("click", async () => {
+  if (sesBaslatiliyor) return;
+
+  sesBaslatiliyor = true;
+
+  try {
+    const client = await micdropYukle();
+
+    if (client.isStarted || window.__abdulMicdropActive) {
+      await client.stop();
+      sesArayuz(false);
+      sesBildir("Canlı sesli sohbet kapatıldı.");
+      return;
+    }
+
+    sesArayuz(false, true);
+
+    const sifre = localStorage.getItem("abdulgpt_sifre") || "";
+
+    const yanit = await fetch("/api/voice-token", {
+      method: "POST",
+      headers: {
+        "x-sifre": encodeURIComponent(sifre)
+      }
+    });
+
+    const veri = await yanit.json().catch(() => ({}));
+
+    if (!yanit.ok || !veri.token) {
+      if (yanit.status === 401) {
+        sesArayuz(false);
+        throw new Error("Giriş şifresi gerekli. Yeniden giriş yap.");
+      }
+
+      throw new Error(veri.hata || "Ses anahtarı alınamadı.");
+    }
+
+    const protokol =
+      location.protocol === "https:" ? "wss:" : "ws:";
+
+    await client.start({
+      url: protokol + "//" + location.host + "/voice",
+      params: {
+        token: veri.token
+      },
+      vad: ["volume"],
+      reconnect: {
+        maxAttempts: 5,
+        delayMs: 1000
+      }
+    });
+
+    sesArayuz(true);
+    sesBildir("AbdulGPT canlı sesli sohbete bağlandı.");
+
+  } catch (error) {
+    console.error("Canlı ses başlatılamadı:", error);
+    sesArayuz(false);
+
+    try {
+      if (Micdrop) await Micdrop.stop();
+    } catch {}
+
+    sesBildir(error.message || "Canlı ses başlatılamadı.");
+
+  } finally {
+    sesBaslatiliyor = false;
+  }
+});
+  </script>
+  
 <script src="firebase-config.js"></script>
 <script type="module" src="hesap.js"></script>
 </body>
