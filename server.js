@@ -7,6 +7,7 @@ const http = require("http");
 const { WebSocketServer } = require("ws");
 const { mcpWebSearch } = require("./mcp-client");
 const security = require("./security");
+const { z } = require("zod");
 const adminPanel = require("./admin");
 
 // =====================================================
@@ -1831,6 +1832,28 @@ wss.on("connection", async (socket) => {
         "Bilmediğin bilgileri uydurma. Emin olmadığında bunu belirt."
     });
 
+        realtime.addTool({
+      name: "internette_ara",
+      description:
+        "Güncel bilgiler ve kullanıcının internet araştırması istediği konularda internette ara. Basit matematik ve gündelik sohbet için arama yapma.",
+      inputSchema: z.object({
+        sorgu: z.string().min(2).max(300)
+          .describe("İnternette aranacak sorgu")
+      }),
+      execute: async ({ sorgu }) => {
+        const sonuc = await aramaYap(sorgu);
+
+        return {
+          sorgu,
+          kaynaklar: sonuc.sonuclar.slice(0, 4).map(kaynak => ({
+            baslik: kaynak.title,
+            url: kaynak.url,
+            icerik: String(kaynak.content || "").slice(0, 1000),
+            tarih: kaynak.publishedDate
+          }))
+        };
+      }
+    });
     new MicdropServer(socket, {
       realtime,
       firstMessage: { generate: true }
