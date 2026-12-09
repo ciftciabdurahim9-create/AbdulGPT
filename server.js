@@ -1833,7 +1833,7 @@ wss.on("connection", async (socket) => {
 
     new MicdropServer(socket, {
       realtime,
-      generateFirstMessage: true
+      firstMessage: { generate: true }
     });
 
     console.log("AbdulGPT canlı ses bağlantısı başlatıldı.");
