@@ -1,0 +1,41 @@
+
+name: AbdulGPT Pardus DEB Build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "linux-deb/**"
+      - ".github/workflows/pardus-build.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Repository indir
+        uses: actions/checkout@v4
+
+      - name: Node.js kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: linux-deb/package.json
+
+      - name: Bağımlılıkları yükle
+        working-directory: linux-deb
+        run: npm install
+
+      - name: AbdulGPT DEB oluştur
+        working-directory: linux-deb
+        run: npm run build:deb
+
+      - name: DEB dosyasını yayınla
+        uses: actions/upload-artifact@v4
+        with:
+          name: AbdulGPT-Pardus-DEB
+          path: linux-deb/dist/*.deb
+          if-no-files-found: error
+          retention-days: 30
+          
