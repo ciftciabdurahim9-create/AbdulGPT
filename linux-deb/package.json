@@ -19,7 +19,6 @@
     "productName": "AbdulGPT",
     "directories": {
       "output": "dist",
-      "buildResources": "assets"
     },
     "files": [
       "main.js",
@@ -28,7 +27,7 @@
     "linux": {
       "target": ["deb"],
       "category": "Education",
-      "icon": "assets/icon.png",
+      "icon": "icon.png",
       "maintainer": "Abdurrahim Ciftci",
       "synopsis": "AbdulGPT Yapay Zeka Asistani"
     },
