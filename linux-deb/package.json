@@ -1,0 +1,39 @@
+
+{
+  "name": "abdulgpt-pardus",
+  "version": "1.0.0",
+  "description": "AbdulGPT - Yapay Zeka Asistani",
+  "author": "Abdurrahim Ciftci",
+  "license": "MIT",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:deb": "electron-builder --linux deb"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.abdulgpt.pardus",
+    "productName": "AbdulGPT",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "main.js",
+      "package.json"
+    ],
+    "linux": {
+      "target": ["deb"],
+      "category": "Education",
+      "icon": "assets/icon.png",
+      "maintainer": "Abdurrahim Ciftci",
+      "synopsis": "AbdulGPT Yapay Zeka Asistani"
+    },
+    "deb": {
+      "priority": "optional"
+    }
+  }
+}
