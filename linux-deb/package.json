@@ -35,6 +35,7 @@
       "target": [
         "deb"
       ],
+      "syncDesktopName": true,
       "category": "Education",
       "icon": "icon.png",
       "maintainer": "Abdurrahim Ciftci",
