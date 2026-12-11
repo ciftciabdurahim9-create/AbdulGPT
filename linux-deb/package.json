@@ -29,6 +29,7 @@
       "main.js",
       "package.json",
       "icon.png",
+      "icons/**/*",
       "app/**/*"
     ],
     "linux": {
@@ -37,7 +38,7 @@
       ],
       "syncDesktopName": true,
       "category": "Education",
-      "icon": "icon.png",
+      "icon": "icons",
       "maintainer": "Abdurrahim Ciftci",
       "synopsis": "AbdulGPT Yapay Zeka Asistani",
       "desktop": {
