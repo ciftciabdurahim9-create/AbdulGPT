@@ -24,6 +24,16 @@ jobs:
           cache: npm
           cache-dependency-path: linux-deb/package.json
 
+      - name: Linux simgelerini hazırla
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+          mkdir -p linux-deb/icons
+          for size in 16 24 32 48 64 96 128 256 512; do
+            convert linux-deb/icon.png -resize "${size}x${size}" \
+              "linux-deb/icons/${size}x${size}.png"
+          done
+
       - name: AbdulGPT arayüzünü uygulamaya kopyala
         run: |
           mkdir -p linux-deb/app
