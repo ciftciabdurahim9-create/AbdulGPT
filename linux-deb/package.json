@@ -1,7 +1,7 @@
 
 {
   "name": "abdulgpt-pardus",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "AbdulGPT - Yapay Zeka Asistani",
   "homepage": "https://abdulgpt.com.tr",
   "author": "Abdurrahim Ciftci",
@@ -24,7 +24,8 @@
     "files": [
       "main.js",
       "package.json",
-      "icon.png"
+      "icon.png",
+      "app/**/*"
     ],
     "linux": {
       "target": [
