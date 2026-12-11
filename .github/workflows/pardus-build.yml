@@ -6,6 +6,7 @@ on:
   push:
     paths:
       - "linux-deb/**"
+      - "public/**"
       - ".github/workflows/pardus-build.yml"
 
 jobs:
@@ -22,6 +23,11 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: linux-deb/package.json
+
+      - name: AbdulGPT arayüzünü uygulamaya kopyala
+        run: |
+          mkdir -p linux-deb/app
+          cp -a public/. linux-deb/app/
 
       - name: Bağımlılıkları yükle
         working-directory: linux-deb
