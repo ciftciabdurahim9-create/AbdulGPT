@@ -170,7 +170,7 @@ if (!gotTheLock) {
       minHeight: 600,
       show: false,
       autoHideMenuBar: true,
-      icon: path.join(__dirname, "icon.png"),
+      icon: path.join(__dirname, "icons", "512x512.png"),
       webPreferences: {
         contextIsolation: true,
         sandbox: true,
