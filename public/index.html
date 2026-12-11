@@ -958,5 +958,42 @@ mik.addEventListener("click", async () => {
   
 <script src="firebase-config.js"></script>
 <script type="module" src="hesap.js"></script>
+
+<script>
+(() => {
+  const input = document.getElementById("t");
+
+  if (!input) return;
+
+  function restoreInputFocus() {
+    if (document.hidden) return;
+    if (document.querySelector("dialog[open]")) return;
+
+    const active = document.activeElement;
+
+    // Başka bir alanda yazı yazılıyorsa odağı çalma.
+    if (
+      active &&
+      active !== document.body &&
+      active !== document.documentElement &&
+      active !== input
+    ) return;
+
+    input.focus({ preventScroll: true });
+  }
+
+  window.addEventListener("focus", restoreInputFocus);
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      restoreInputFocus();
+    }
+  });
+
+  input.addEventListener("pointerdown", () => {
+    input.focus({ preventScroll: true });
+  });
+})();
+</script>
 </body>
 </html>
