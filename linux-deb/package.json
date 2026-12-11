@@ -7,6 +7,7 @@
   "author": "Abdurrahim Ciftci",
   "license": "MIT",
   "main": "main.js",
+  "desktopName": "com.abdulgpt.pardus",
   "scripts": {
     "start": "electron .",
     "build:deb": "electron-builder --linux deb"
@@ -37,7 +38,17 @@
       "category": "Education",
       "icon": "icon.png",
       "maintainer": "Abdurrahim Ciftci",
-      "synopsis": "AbdulGPT Yapay Zeka Asistani"
+      "synopsis": "AbdulGPT Yapay Zeka Asistani",
+      "desktop": {
+        "entry": {
+          "Name": "AbdulGPT",
+          "Comment": "Yapay zeka asistani",
+          "Categories": "Education;",
+          "StartupWMClass": "com.abdulgpt.pardus",
+          "Terminal": "false",
+          "Type": "Application"
+        }
+      }
     },
     "deb": {
       "priority": "optional"
