@@ -859,7 +859,7 @@ async function micdropYukle() {
   const paket = await import(
     "https://esm.sh/@micdrop/web@1.6.0"
   );
-
+await import("https://esm.sh/@micdrop/web@1.6.0/silero");
   Micdrop = paket.Micdrop;
 
   Micdrop.on("StateChange", state => {
@@ -931,7 +931,7 @@ mik.addEventListener("click", async () => {
       params: {
         token: veri.token
       },
-      vad: ["volume"],
+      vad: ["volume", "silero"],
       reconnect: {
         maxAttempts: Infinity,
         delayMs: 1500,
