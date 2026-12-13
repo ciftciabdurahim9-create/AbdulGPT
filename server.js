@@ -2050,10 +2050,14 @@ wss.on("connection", async (socket) => {
     }
 
     const realtime = new GeminiLive({
-      apiKey: API_KEY,
-      model: process.env.VOICE_MODEL || "gemini-3.8-live",
-      systemPrompt: SES_SISTEM_TALIMATI
-    });
+  apiKey: API_KEY,
+  model: process.env.VOICE_MODEL || "gemini-3.8-live",
+  systemPrompt: SES_SISTEM_TALIMATI,
+
+  connectionTimeout: 10000,
+  retryDelay: 1500,
+  maxRetry: 5
+});
 
     realtime.addTool({
       name: "internette_ara",
