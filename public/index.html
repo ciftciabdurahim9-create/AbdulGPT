@@ -949,7 +949,10 @@ mik.addEventListener("click", async () => {
       if (Micdrop) await Micdrop.stop();
     } catch {}
 
-    alert(String(error?.stack || error?.message || error).slice(0, 1200));
+    sesBildir(
+  error?.message ||
+  "Sesli sohbet başlatılamadı. Mikrofon iznini ve internet bağlantını kontrol et."
+);
   } finally {
     sesBaslatiliyor = false;
   }
