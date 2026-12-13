@@ -933,9 +933,11 @@ mik.addEventListener("click", async () => {
       },
       vad: ["volume"],
       reconnect: {
-        maxAttempts: 5,
-        delayMs: 1000
-      }
+        maxAttempts: Infinity,
+        delayMs: 1500,
+        connectionTimeout: 10000
+      },
+      debugLog: true
     });
 
     sesArayuz(true);
